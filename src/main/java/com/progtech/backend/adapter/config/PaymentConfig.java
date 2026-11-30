@@ -1,0 +1,18 @@
+package com.progtech.backend.adapter.config;
+
+import com.progtech.backend.core.port.output.PaymentGatewayPort;
+import com.progtech.backend.core.port.output.PaymentRepositoryPort;
+import com.progtech.backend.core.service.PaymentService;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+
+import java.util.List;
+
+@Configuration
+public class PaymentConfig {
+
+    @Bean
+    public PaymentService paymentService(PaymentRepositoryPort paymentRepository, List<PaymentGatewayPort> paymentGateways) {
+        return new PaymentService(paymentRepository, paymentGateways);
+    }
+}
