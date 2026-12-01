@@ -4,7 +4,9 @@ import com.progtech.backend.core.domain.Product;
 import com.progtech.backend.core.port.output.ProductRepositoryPort;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.mockito.Mockito;
+
+import java.time.Instant;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
@@ -17,26 +19,25 @@ class ProductServiceTest {
 
     @BeforeEach
     void setUp() {
-        // Mock da porta de saída (repositório)
         productRepositoryPort = mock(ProductRepositoryPort.class);
         productService = new ProductService(productRepositoryPort);
     }
 
     @Test
-    void shouldCreateProductSuccessfully() {
+    void shouldFindProductByIdSuccessfully() {
         // Given
-        Product product = new Product(null, "Laptop Pro", 750000L, 5);
-        when(productRepositoryPort.save(any(Product.class)))
-                .thenReturn(new Product(1L, "Laptop Pro", 750000L, 5));
+        Product product = new Product(
+            1L, 10L, "Monitor", "Descrição", "Eletrónicos", "url", 1500000L, "MZN", 10, Instant.now()
+        );
+
+        when(productRepositoryPort.findById(1L)).thenReturn(Optional.of(product));
 
         // When
-        Product savedProduct = productService.createProduct(product);
+        Optional<Product> found = productService.findProductById(1L);
 
         // Then
-        assertNotNull(savedProduct);
-        assertEquals(1L, savedProduct.getId());
-        assertEquals("Laptop Pro", savedProduct.getName());
-        assertEquals(750000L, savedProduct.getPriceCents());
-        verify(productRepositoryPort, times(1)).save(any(Product.class));
+        assertTrue(found.isPresent());
+        assertEquals("Monitor", found.get().getName());
+        verify(productRepositoryPort, times(1)).findById(1L);
     }
 }

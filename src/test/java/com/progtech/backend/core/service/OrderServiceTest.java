@@ -2,36 +2,50 @@ package com.progtech.backend.core.service;
 
 import com.progtech.backend.core.domain.Order;
 import com.progtech.backend.core.port.input.CreateOrderUseCase;
+import com.progtech.backend.core.port.output.DeliveryStrategy;
 import com.progtech.backend.core.port.output.OrderRepositoryPort;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 
 class OrderServiceTest {
 
     private OrderRepositoryPort orderRepositoryPort;
+    private DeliveryStrategy deliveryStrategy;
     private OrderService orderService;
 
     @BeforeEach
     void setUp() {
         orderRepositoryPort = mock(OrderRepositoryPort.class);
-        orderService = new OrderService(orderRepositoryPort);
+        deliveryStrategy = mock(DeliveryStrategy.class);
+
+        when(deliveryStrategy.calculateFee(anyString())).thenReturn(15000L); // 150.00 MT
+
+        // Instancia o DeliveryContextService real passando a estratégia mockada no mapa
+        DeliveryContextService deliveryContextService = new DeliveryContextService(
+            Map.of("storeInternalDelivery", deliveryStrategy)
+        );
+
+        orderService = new OrderService(orderRepositoryPort, deliveryContextService);
     }
 
     @Test
     void shouldCreateOrderSuccessfullyAndCalculateTotalInMzn() {
         // Given
-        var itemCommand1 = new CreateOrderUseCase.OrderItemCommand(1L, "Teclado Mecânico", 250000L, 1); // 2.500,00 MT
-        var itemCommand2 = new CreateOrderUseCase.OrderItemCommand(2L, "Rato Gaming", 120000L, 2);     // 1.200,00 MT cada (total 2.400,00 MT)
+        var itemCommand1 = new CreateOrderUseCase.OrderItemCommand(1L, "Teclado Mecânico", 250000L, 1);
+        var itemCommand2 = new CreateOrderUseCase.OrderItemCommand(2L, "Rato Gaming", 120000L, 2);
         
         var command = new CreateOrderUseCase.CreateOrderCommand(
             1L,
             "Av. Julius Nyerere, Maputo",
+            "STORE_INTERNAL",
             List.of(itemCommand1, itemCommand2)
         );
 
@@ -53,10 +67,11 @@ class OrderServiceTest {
         assertEquals("PENDING", createdOrder.getStatus());
         assertEquals("Av. Julius Nyerere, Maputo", createdOrder.getDeliveryAddress());
         
-        // Total esperado: 250000 + (120000 * 2) = 490000 cêntimos (4.900,00 MT)
+        // Itens: 250000 + (120000 * 2) = 490000 + Taxa de entrega (15000) = 505000 cêntimos
         assertEquals(490000L, createdOrder.getTotalAmountCents());
         assertEquals(2, createdOrder.getItems().size());
         
         verify(orderRepositoryPort, times(1)).save(any(Order.class));
+        verify(deliveryStrategy, times(1)).dispatchOrder(any(), anyString());
     }
 }

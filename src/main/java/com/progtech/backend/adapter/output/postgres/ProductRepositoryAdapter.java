@@ -39,7 +39,7 @@ public class ProductRepositoryAdapter implements ProductRepositoryPort {
     }
 
     @Override
-    public void delete(Long id) {
+    public void deleteById(Long id) {
         repository.deleteById(id);
     }
 
@@ -72,5 +72,12 @@ public class ProductRepositoryAdapter implements ProductRepositoryPort {
                 entity.getStock(),
                 entity.getCreatedAt()
         );
+    }
+
+    @Override
+    public List<Product> findBySellerId(Long sellerId) {
+        return repository.findBySellerId(sellerId).stream()
+                .map(this::toDomain)
+                .collect(Collectors.toList());
     }
 }

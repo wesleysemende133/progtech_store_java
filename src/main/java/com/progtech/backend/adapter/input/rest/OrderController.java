@@ -2,6 +2,7 @@ package com.progtech.backend.adapter.input.rest;
 
 import com.progtech.backend.core.domain.Order;
 import com.progtech.backend.core.port.input.CreateOrderUseCase;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -19,26 +20,58 @@ public class OrderController {
     }
 
     @PostMapping
-    public ResponseEntity<Order> createOrder(@RequestBody OrderRequestDTO request) {
+    public ResponseEntity<OrderResponseDTO> createOrder(@RequestBody CreateOrderRequest request) {
         var itemsCommand = request.items().stream()
-                .map(i -> new CreateOrderUseCase.OrderItemCommand(i.productId(), i.productName(), i.unitPriceCents(), i.quantity()))
+                .map(item -> new CreateOrderUseCase.OrderItemCommand(
+                        item.productId(),
+                        item.productName(),
+                        item.priceCents(),
+                        item.quantity()
+                ))
                 .collect(Collectors.toList());
 
-        var command = new CreateOrderUseCase.CreateOrderCommand(request.customerId(), request.deliveryAddress(), itemsCommand);
+        var command = new CreateOrderUseCase.CreateOrderCommand(
+                request.customerId(),
+                request.deliveryAddress(),
+                request.deliveryProvider() != null ? request.deliveryProvider() : "STORE_INTERNAL",
+                itemsCommand
+        );
+
         Order order = createOrderUseCase.createOrder(command);
-        return ResponseEntity.ok(order);
+        return ResponseEntity.status(HttpStatus.CREATED).body(OrderResponseDTO.fromDomain(order));
     }
 
-    public record OrderRequestDTO(
-        Long customerId,
-        String deliveryAddress,
-        List<OrderItemDTO> items
+    public record CreateOrderRequest(
+            Long customerId,
+            String deliveryAddress,
+            String deliveryProvider,
+            List<OrderItemRequest> items
     ) {}
 
-    public record OrderItemDTO(
-        Long productId,
-        String productName,
-        Long unitPriceCents,
-        Integer quantity
+    public record OrderItemRequest(
+            Long productId,
+            String productName,
+            Long priceCents,
+            Integer quantity
     ) {}
+
+    public record OrderResponseDTO(
+            Long id,
+            Long customerId,
+            String status,
+            String deliveryAddress,
+            long totalAmountCents,
+            String currency
+    ) {
+        public static OrderResponseDTO fromDomain(Order order) {
+            return new OrderResponseDTO(
+                    order.getId(),
+                    order.getCustomerId(),
+                    order.getStatus(),
+                    order.getDeliveryAddress(),
+                    order.getTotalAmountCents(),
+                    order.getCurrency()
+            );
+        }
+    }
 }
