@@ -1,11 +1,13 @@
 package com.progtech.backend.adapter.input.rest;
 
 import java.util.List;
+import java.util.stream.Collectors;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import com.progtech.backend.adapter.input.rest.SellerController.ProductResponseDTO;
 import com.progtech.backend.core.domain.Product;
 import com.progtech.backend.core.port.input.CreateProductUseCase;
 import com.progtech.backend.core.service.ProductService;
@@ -29,8 +31,17 @@ public class ProductController {
     }
 
     @GetMapping
-    public ResponseEntity<List<Product>> getAllProducts() {
-        List<Product> products = productService.findAllProducts();
-        return ResponseEntity.ok(products);
+    public ResponseEntity<List<ProductResponseDTO>> getAllProducts(
+            @RequestParam(required = false) String name,
+            @RequestParam(required = false) String category,
+            @RequestParam(required = false) Long minPrice,
+            @RequestParam(required = false) Long maxPrice) {
+
+        List<Product> products = productService.searchProducts(name, category, minPrice, maxPrice);
+        List<ProductResponseDTO> response = products.stream()
+                .map(ProductResponseDTO::fromDomain)
+                .collect(Collectors.toList());
+        
+        return ResponseEntity.ok(response);
     }
 }

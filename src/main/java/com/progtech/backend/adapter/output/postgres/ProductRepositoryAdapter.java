@@ -75,6 +75,13 @@ public class ProductRepositoryAdapter implements ProductRepositoryPort {
     }
 
     @Override
+    public List<Product> findFiltered(String name, String category, Long minPriceCents, Long maxPriceCents) {
+        return repository.findFiltered(name, category, minPriceCents, maxPriceCents).stream()
+                .map(this::toDomain)
+                .collect(Collectors.toList());
+    }
+
+    @Override
     public List<Product> findBySellerId(Long sellerId) {
         return repository.findBySellerId(sellerId).stream()
                 .map(this::toDomain)

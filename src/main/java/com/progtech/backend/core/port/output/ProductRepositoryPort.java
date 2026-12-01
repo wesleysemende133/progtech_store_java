@@ -10,4 +10,5 @@ public interface ProductRepositoryPort {
     List<Product> findAll();
     List<Product> findBySellerId(Long sellerId); // Adicionado para o Seller Dashboard
     void deleteById(Long id);
+    List<Product> findFiltered(String name, String category, Long minPriceCents, Long maxPriceCents);
 }

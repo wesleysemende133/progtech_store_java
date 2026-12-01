@@ -43,6 +43,32 @@ public class ReviewController {
                 .collect(Collectors.toList());
         return ResponseEntity.ok(reviews);
     }
+    
+    @GetMapping("/product/{productId}/summary")
+    public ResponseEntity<ProductRatingSummaryDTO> getProductRatingSummary(@PathVariable Long productId) {
+        List<Review> reviews = getProductReviewsUseCase.getReviewsByProduct(productId);
+        
+        int totalReviews = reviews.size();
+        double averageRating = reviews.stream()
+                .mapToInt(Review::getRating)
+                .average()
+                .orElse(0.0);
+
+        // Arredonda a média para 1 casa decimal (ex: 4.5)
+        double roundedAverage = Math.round(averageRating * 10.0) / 10.0;
+
+        return ResponseEntity.ok(new ProductRatingSummaryDTO(
+                productId,
+                roundedAverage,
+                totalReviews
+        ));
+    }
+
+    public record ProductRatingSummaryDTO(
+            Long productId,
+            double averageRating,
+            int totalReviews
+    ) {}
 
     public record AddReviewRequest(
         Long productId,

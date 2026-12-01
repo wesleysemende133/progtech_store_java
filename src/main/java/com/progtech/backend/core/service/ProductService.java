@@ -46,4 +46,8 @@ public class ProductService implements CreateProductUseCase {
     public Optional<Product> findProductById(Long id) {
         return productRepository.findById(id);
     }
+
+    public List<Product> searchProducts(String name, String category, Long minPriceCents, Long maxPriceCents) {
+        return productRepository.findFiltered(name, category, minPriceCents, maxPriceCents);
+    }
 }
