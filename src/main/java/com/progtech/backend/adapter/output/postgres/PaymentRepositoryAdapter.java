@@ -28,6 +28,11 @@ public class PaymentRepositoryAdapter implements PaymentRepositoryPort {
         return repository.findById(id).map(this::toDomain);
     }
 
+    @Override
+    public Optional<Payment> findByTransactionId(String transactionId) {
+        return repository.findByTransactionId(transactionId).map(this::toDomain);
+    }
+
     private PaymentJpaEntity toEntity(Payment payment) {
         return new PaymentJpaEntity(
             payment.getId(),

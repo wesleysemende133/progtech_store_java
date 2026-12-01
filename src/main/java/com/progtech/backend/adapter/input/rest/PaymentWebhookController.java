@@ -14,7 +14,7 @@ public class PaymentWebhookController {
         this.processPaymentUseCase = processPaymentUseCase;
     }
 
-    record PaymentCallbackDTO(
+    public record PaymentCallbackDTO(
         String transactionId,
         String referenceCode,
         long amountCents,
@@ -24,14 +24,25 @@ public class PaymentWebhookController {
 
     @PostMapping
     public ResponseEntity<String> handleCallback(@RequestBody PaymentCallbackDTO callback) {
-        // Processa o callback do operador de pagamento móvel
-        boolean success = "SUCCESS".equalsIgnoreCase(callback.status());
-        
-        if (success) {
-            // Atualiza o estado da transação e encomenda na base de dados
-            return ResponseEntity.ok("Callback processed successfully for transaction: " + callback.transactionId());
-        } else {
-            return ResponseEntity.badRequest().body("Payment failed or cancelled");
+        try {
+            boolean success = "SUCCESS".equalsIgnoreCase(callback.status());
+            
+            // Invoca o caso de uso para processar o callback e atualizar a persistência
+            processPaymentUseCase.processCallback(
+                callback.transactionId(),
+                callback.referenceCode(),
+                callback.amountCents(),
+                success,
+                callback.provider()
+            );
+
+            if (success) {
+                return ResponseEntity.ok("Callback processed successfully for transaction: " + callback.transactionId());
+            } else {
+                return ResponseEntity.badRequest().body("Payment failed or cancelled for transaction: " + callback.transactionId());
+            }
+        } catch (Exception e) {
+            return ResponseEntity.internalServerError().body("Error processing webhook: " + e.getMessage());
         }
     }
 }
