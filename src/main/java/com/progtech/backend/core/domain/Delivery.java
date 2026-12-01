@@ -45,6 +45,14 @@ public class Delivery {
         this.updatedAt = Instant.now();
     }
 
+    public void updateStatus(String newStatus) {
+        if ("DELIVERED".equals(newStatus) && !"DISPATCHED".equals(this.status)) {
+            throw new DomainException("Apenas entregas despachadas podem ser marcadas como entregues.");
+        }
+        this.status = newStatus;
+        this.updatedAt = Instant.now();
+    }
+
     // Getters
     public Long getId() { return id; }
     public Long getOrderId() { return orderId; }

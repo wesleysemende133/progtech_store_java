@@ -29,4 +29,33 @@ public class InventoryService implements UpdateStockUseCase {
         product.updateStock(targetStock);
         productRepository.save(product);
     }
+    public void decreaseStock(Long productId, int quantity) {
+        if (quantity <= 0) {
+            throw new IllegalArgumentException("A quantidade a abater deve ser maior que zero.");
+        }
+
+        Product product = productRepository.findById(productId)
+                .orElseThrow(() -> new IllegalArgumentException("Produto não encontrado com ID: " + productId));
+
+        if (product.getStock() < quantity) {
+            throw new IllegalStateException("Stock insuficiente para o produto: " + product.getName() + 
+                    ". Disponível: " + product.getStock() + ", Solicitado: " + quantity);
+        }
+
+        // Atualiza o stock do produto
+        Product updatedProduct = new Product(
+                product.getId(),
+                product.getSellerId(),
+                product.getName(),
+                product.getDescription(),
+                product.getCategory(),
+                product.getImageUrl(),
+                product.getPriceCents(),
+                product.getCurrency(),
+                product.getStock() - quantity,
+                product.getCreatedAt()
+        );
+
+        productRepository.save(updatedProduct);
+    }
 }

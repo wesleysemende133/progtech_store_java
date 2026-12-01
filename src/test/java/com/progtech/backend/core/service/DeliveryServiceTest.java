@@ -4,25 +4,37 @@ import com.progtech.backend.core.domain.Delivery;
 import com.progtech.backend.core.domain.DomainException;
 import com.progtech.backend.core.port.input.UpdateDeliveryStatusUseCase;
 import com.progtech.backend.core.port.output.DeliveryRepositoryPort;
+import com.progtech.backend.core.port.output.DeliveryStrategy;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
+import java.util.Map;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 
 class DeliveryServiceTest {
 
     private DeliveryRepositoryPort deliveryRepositoryPort;
+    private DeliveryStrategy deliveryStrategy;
     private DeliveryService deliveryService;
 
     @BeforeEach
     void setUp() {
         deliveryRepositoryPort = mock(DeliveryRepositoryPort.class);
-        deliveryService = new DeliveryService(deliveryRepositoryPort);
+        deliveryStrategy = mock(DeliveryStrategy.class);
+
+        when(deliveryStrategy.calculateFee(anyString())).thenReturn(15000L);
+
+        DeliveryContextService deliveryContextService = new DeliveryContextService(
+                Map.of("storeInternalDelivery", deliveryStrategy)
+        );
+
+        deliveryService = new DeliveryService(deliveryRepositoryPort, deliveryContextService);
     }
 
     @Test

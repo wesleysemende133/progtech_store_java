@@ -1,6 +1,7 @@
 package com.progtech.backend.adapter.config;
 
 import com.progtech.backend.core.port.output.DeliveryRepositoryPort;
+import com.progtech.backend.core.service.DeliveryContextService;
 import com.progtech.backend.core.service.DeliveryService;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -9,7 +10,8 @@ import org.springframework.context.annotation.Configuration;
 public class DeliveryConfig {
 
     @Bean
-    public DeliveryService deliveryService(DeliveryRepositoryPort deliveryRepository) {
-        return new DeliveryService(deliveryRepository);
+    public DeliveryService deliveryService(DeliveryRepositoryPort deliveryRepository,
+                                           DeliveryContextService deliveryContextService) {
+        return new DeliveryService(deliveryRepository, deliveryContextService);
     }
 }
