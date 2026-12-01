@@ -83,7 +83,7 @@ public class ProductRepositoryAdapter implements ProductRepositoryPort {
 
     @Override
     public List<Product> findBySellerId(Long sellerId) {
-        return repository.findBySellerId(sellerId).stream()
+        return repository.findById(sellerId).stream()
                 .map(this::toDomain)
                 .collect(Collectors.toList());
     }

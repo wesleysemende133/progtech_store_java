@@ -1,7 +1,9 @@
 package com.progtech.backend.adapter.input.rest;
 
 import com.progtech.backend.core.domain.Product;
+import com.progtech.backend.core.port.input.CreateProductUseCase;
 import com.progtech.backend.core.port.input.GetSellerProductsUseCase;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
@@ -14,9 +16,12 @@ import java.util.stream.Collectors;
 public class SellerController {
 
     private final GetSellerProductsUseCase getSellerProductsUseCase;
+    private final CreateProductUseCase createProductUseCase;
 
-    public SellerController(GetSellerProductsUseCase getSellerProductsUseCase) {
+    public SellerController(GetSellerProductsUseCase getSellerProductsUseCase,
+                            CreateProductUseCase createProductUseCase) {
         this.getSellerProductsUseCase = getSellerProductsUseCase;
+        this.createProductUseCase = createProductUseCase;
     }
 
     @GetMapping("/products/{sellerId}")
@@ -28,6 +33,36 @@ public class SellerController {
                 .collect(Collectors.toList());
         return ResponseEntity.ok(response);
     }
+
+    @PostMapping("/products")
+    @PreAuthorize("hasRole('SELLER')")
+    public ResponseEntity<ProductResponseDTO> createProduct(@RequestBody CreateProductRequest request) {
+        CreateProductUseCase.CreateProductCommand command = new CreateProductUseCase.CreateProductCommand(
+                request.sellerId(),
+                request.name(),
+                request.description(),
+                request.category(),
+                request.imageUrl(),
+                request.priceCents(),
+                request.currency(),
+                request.stock()
+        );
+
+        Product product = createProductUseCase.create(command);
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ProductResponseDTO.fromDomain(product));
+    }
+
+    public record CreateProductRequest(
+            Long sellerId,
+            String name,
+            String description,
+            String category,
+            String imageUrl,
+            long priceCents,
+            String currency,
+            int stock
+    ) {}
 
     public record ProductResponseDTO(
             Long id,

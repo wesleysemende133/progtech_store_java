@@ -50,6 +50,10 @@ public class Order {
         this.status = "CANCELLED";
     }
 
+    public static Order create(Long customerId, List<OrderItem> items, String deliveryAddress) {
+        return new Order(null, customerId, items, deliveryAddress);
+    }
+
     // Getters
     public Long getId() { return id; }
     public Long getCustomerId() { return customerId; }

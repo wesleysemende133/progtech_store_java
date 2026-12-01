@@ -44,6 +44,21 @@ public class Payment {
         this.status = "FAILED";
     }
 
+   
+    public static Payment create(Long orderId, long amountCents, String transactionId, String provider, String status) {
+        // Construtor completo de 8 parâmetros: (id, orderId, amountCents, currency, paymentMethod, status, transactionId, createdAt)
+        return new Payment(
+                null,
+                orderId,
+                amountCents,
+                "MZN",
+                provider,
+                status,
+                transactionId,
+                OffsetDateTime.now()
+        );
+    }
+
     // Getters
     public Long getId() { return id; }
     public Long getOrderId() { return orderId; }
