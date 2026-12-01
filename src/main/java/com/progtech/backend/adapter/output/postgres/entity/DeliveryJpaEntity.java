@@ -17,6 +17,11 @@ public class DeliveryJpaEntity {
     @Column(nullable = false)
     private String deliveryAddress;
 
+    private Double pickupLatitude;
+    private Double pickupLongitude;
+    private Double deliveryLatitude;
+    private Double deliveryLongitude;
+
     @Column(nullable = false)
     private long shippingFeeCents;
 
@@ -24,30 +29,35 @@ public class DeliveryJpaEntity {
     private String status;
 
     @Column(nullable = false)
-    private Instant updatedAt;
+    private Instant createdAt;
 
     public DeliveryJpaEntity() {}
 
-    public DeliveryJpaEntity(Long id, Long orderId, String deliveryAddress, long shippingFeeCents, String status, Instant updatedAt) {
+    public DeliveryJpaEntity(Long id, Long orderId, String deliveryAddress, 
+                             Double pickupLatitude, Double pickupLongitude, 
+                             Double deliveryLatitude, Double deliveryLongitude, 
+                             long shippingFeeCents, String status, Instant createdAt) {
         this.id = id;
         this.orderId = orderId;
         this.deliveryAddress = deliveryAddress;
+        this.pickupLatitude = pickupLatitude;
+        this.pickupLongitude = pickupLongitude;
+        this.deliveryLatitude = deliveryLatitude;
+        this.deliveryLongitude = deliveryLongitude;
         this.shippingFeeCents = shippingFeeCents;
         this.status = status;
-        this.updatedAt = updatedAt;
+        this.createdAt = createdAt;
     }
 
-    // Getters e Setters
+    // Getters e Setters para todos os campos, incluindo latitudes e longitudes
     public Long getId() { return id; }
-    public void setId(Long id) { this.id = id; }
     public Long getOrderId() { return orderId; }
-    public void setOrderId(Long orderId) { this.orderId = orderId; }
     public String getDeliveryAddress() { return deliveryAddress; }
-    public void setDeliveryAddress(String deliveryAddress) { this.deliveryAddress = deliveryAddress; }
+    public Double getPickupLatitude() { return pickupLatitude; }
+    public Double getPickupLongitude() { return pickupLongitude; }
+    public Double getDeliveryLatitude() { return deliveryLatitude; }
+    public Double getDeliveryLongitude() { return deliveryLongitude; }
     public long getShippingFeeCents() { return shippingFeeCents; }
-    public void setShippingFeeCents(long shippingFeeCents) { this.shippingFeeCents = shippingFeeCents; }
     public String getStatus() { return status; }
-    public void setStatus(String status) { this.status = status; }
-    public Instant getUpdatedAt() { return updatedAt; }
-    public void setUpdatedAt(Instant updatedAt) { this.updatedAt = updatedAt; }
+    public Instant getCreatedAt() { return createdAt; }
 }

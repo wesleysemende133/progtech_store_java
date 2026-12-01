@@ -47,6 +47,8 @@ public class OrderRepositoryAdapter implements OrderRepositoryPort {
                 order.getCustomerId(),
                 order.getStatus(),
                 order.getDeliveryAddress(),
+                order.getDeliveryLatitude(),   // Mapeia latitude para o JPA
+                order.getDeliveryLongitude(),  // Mapeia longitude para o JPA
                 order.getTotalAmountCents(),
                 order.getCurrency(),
                 order.getCreatedAt(),
@@ -70,6 +72,8 @@ public class OrderRepositoryAdapter implements OrderRepositoryPort {
                 entity.getCustomerId(),
                 domainItems,
                 entity.getDeliveryAddress(),
+                entity.getDeliveryLatitude(),  // Recupera latitude do JPA
+                entity.getDeliveryLongitude(), // Recupera longitude do JPA
                 entity.getStatus(),
                 entity.getTotalAmountCents(),
                 entity.getCreatedAt()

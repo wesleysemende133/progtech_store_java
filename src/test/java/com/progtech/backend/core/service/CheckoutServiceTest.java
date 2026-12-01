@@ -17,6 +17,7 @@ import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 class CheckoutServiceTest {
@@ -32,7 +33,6 @@ class CheckoutServiceTest {
         paymentRepository = mock(PaymentRepositoryPort.class);
         paymentGateway = mock(PaymentGatewayPort.class);
         
-        // Passamos uma lista com o gateway mockado para satisfazer o novo construtor do CheckoutService
         List<PaymentGatewayPort> gateways = Collections.singletonList(paymentGateway);
         checkoutService = new CheckoutService(orderRepository, paymentRepository, gateways);
     }
@@ -43,23 +43,36 @@ class CheckoutServiceTest {
         OrderItem item = new OrderItem(1L, 10L, "Produto Exemplo", 5000L, 2);
         List<OrderItem> items = Collections.singletonList(item);
         
-        CompleteOrderCheckoutUseCase.CheckoutCommand command = new CompleteOrderCheckoutUseCase.CheckoutCommand(
-                100L,
-                items,
-                "Maputo, Av. Julius Nyerere",
-                "+258841234567",
-                "MPESA",
-                10000L
+        String phoneNumber = "841234567";
+
+        var command = new CompleteOrderCheckoutUseCase.CheckoutCommand(
+            1L,
+            items,
+            "Av. Julius Nyerere, Maputo",
+            null,
+            null,
+            phoneNumber,
+            "MPESA",
+            10000L
         );
 
-        Order savedOrder = new Order(1L, 100L, items, "Maputo, Av. Julius Nyerere", "PENDING", 10000L, OffsetDateTime.now());
-        when(orderRepository.save(any(Order.class))).thenReturn(savedOrder);
+        Order order = new Order(
+            1L,
+            1L,
+            items,
+            "Av. Julius Nyerere, Maputo",
+            null,
+            null,
+            "PENDING",
+            10000L,
+            OffsetDateTime.now()
+        );
 
-        // Mocking supports and process for PaymentGatewayPort
+        when(orderRepository.save(any(Order.class))).thenReturn(order);
         when(paymentGateway.supports(eq("MPESA"))).thenReturn(true);
-        when(paymentGateway.process(any(Payment.class), eq("+258841234567"))).thenReturn(true);
+        when(paymentGateway.process(any(Payment.class), eq(phoneNumber))).thenReturn(true);
 
-        Payment savedPayment = new Payment(1L, 1L, 10000L, "MZN", "MPESA", "PENDING", "TXN-12345", OffsetDateTime.now());
+        Payment savedPayment = new Payment(1L, 1L, 10000L, "MZN", "MPESA", "SUCCESS", "TXN-12345", OffsetDateTime.now());
         when(paymentRepository.save(any(Payment.class))).thenReturn(savedPayment);
 
         // Act
@@ -73,7 +86,7 @@ class CheckoutServiceTest {
 
         verify(orderRepository, atLeastOnce()).save(any(Order.class));
         verify(paymentGateway, times(1)).supports(eq("MPESA"));
-        verify(paymentGateway, times(1)).process(any(Payment.class), eq("+258841234567"));
+        verify(paymentGateway, times(1)).process(any(Payment.class), eq(phoneNumber));
         verify(paymentRepository, atLeastOnce()).save(any(Payment.class));
     }
 
@@ -83,7 +96,7 @@ class CheckoutServiceTest {
         OrderItem item = new OrderItem(1L, 10L, "Produto Exemplo", 5000L, 1);
         List<OrderItem> items = Collections.singletonList(item);
         
-        Order order = new Order(1L, 100L, items, "Maputo", "PENDING", 5000L, OffsetDateTime.now());
+        Order order = new Order(1L, 100L, items, "Maputo", null, null, "PENDING", 5000L, OffsetDateTime.now());
         when(orderRepository.findById(1L)).thenReturn(Optional.of(order));
         when(orderRepository.save(any(Order.class))).thenReturn(order);
 

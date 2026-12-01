@@ -53,7 +53,8 @@ class OrderServiceTest {
             .thenAnswer(invocation -> {
                 Order o = invocation.getArgument(0);
                 return new Order(
-                    1L, o.getCustomerId(), o.getItems(), o.getDeliveryAddress()
+                    1L, o.getCustomerId(), o.getItems(), o.getDeliveryAddress(),
+                    null, null, o.getStatus(), o.getTotalAmountCents(), o.getCreatedAt()
                 );
             });
 
@@ -68,7 +69,7 @@ class OrderServiceTest {
         assertEquals("Av. Julius Nyerere, Maputo", createdOrder.getDeliveryAddress());
         
         // Itens: 250000 + (120000 * 2) = 490000 + Taxa de entrega (15000) = 505000 cêntimos
-        assertEquals(490000L, createdOrder.getTotalAmountCents());
+        assertEquals(505000L, createdOrder.getTotalAmountCents());
         assertEquals(2, createdOrder.getItems().size());
         
         verify(orderRepositoryPort, times(1)).save(any(Order.class));

@@ -13,11 +13,13 @@ public interface CompleteOrderCheckoutUseCase {
     // Método para concluir o pedido via callback / webhook após confirmação de pagamento
     Order completeCheckout(Long orderId, String paymentReference);
 
-    // Record de Comando de Entrada
+    // Record de Comando de Entrada com suporte a coordenadas geográficas
     record CheckoutCommand(
             Long buyerId,
             List<OrderItem> items,
             String deliveryAddress,
+            Double deliveryLatitude,
+            Double deliveryLongitude,
             String phoneNumber,
             String provider,
             long totalAmountCents

@@ -4,7 +4,9 @@ import com.progtech.backend.core.domain.Delivery;
 import com.progtech.backend.core.port.input.UpdateDeliveryStatusUseCase;
 import com.progtech.backend.core.port.output.DeliveryRepositoryPort;
 import com.progtech.backend.core.port.output.DeliveryStrategy;
+import com.progtech.backend.core.service.strategy.GeoDistanceDeliveryStrategy;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 
@@ -19,30 +21,42 @@ public class DeliveryService implements UpdateDeliveryStatusUseCase {
         this.deliveryContextService = deliveryContextService;
     }
 
-    public Delivery createDelivery(Long orderId, String deliveryAddress, String providerType) {
+    @Transactional
+    public Delivery createDeliveryWithGeo(Long orderId, String deliveryAddress, 
+                                          Double pickupLat, Double pickupLon, 
+                                          Double deliveryLat, Double deliveryLon, 
+                                          String providerType) {
         DeliveryStrategy strategy = deliveryContextService.getStrategy(providerType);
         
-        // 1. Calcula o custo de envio em cêntimos (MZN)
-        long shippingFeeCents = strategy.calculateFee(deliveryAddress);
+        long shippingFeeCents;
+        
+        // Se a estratégia suportar cálculo por coordenadas e as coordenadas existirem
+        if (strategy instanceof GeoDistanceDeliveryStrategy geoStrategy && 
+            pickupLat != null && pickupLon != null && deliveryLat != null && deliveryLon != null) {
+            shippingFeeCents = geoStrategy.calculateFeeWithCoordinates(pickupLat, pickupLon, deliveryLat, deliveryLon);
+        } else {
+            shippingFeeCents = strategy.calculateFee(deliveryAddress);
+        }
 
-        // 2. Cria a entidade de domínio da entrega
         Delivery delivery = new Delivery(
                 null,
                 orderId,
                 deliveryAddress,
+                pickupLat,
+                pickupLon,
+                deliveryLat,
+                deliveryLon,
                 shippingFeeCents,
                 "PREPARING",
                 Instant.now()
         );
 
-        // 3. Dispara o despacho junto do provedor
         strategy.dispatchOrder(orderId, deliveryAddress);
-
-        // 4. Guarda o registo da entrega
         return deliveryRepository.save(delivery);
     }
 
-   @Override
+    @Override
+    @Transactional
     public void updateStatus(UpdateStatusCommand command) {
         Delivery delivery = deliveryRepository.findById(command.deliveryId())
                 .orElseThrow(() -> new IllegalArgumentException("Entrega não encontrada com ID: " + command.deliveryId()));
@@ -50,6 +64,4 @@ public class DeliveryService implements UpdateDeliveryStatusUseCase {
         delivery.updateStatus(command.newStatus());
         deliveryRepository.save(delivery);
     }
-
-
 }

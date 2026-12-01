@@ -30,11 +30,13 @@ public class CheckoutService implements CompleteOrderCheckoutUseCase {
     @Override
     @Transactional
     public CheckoutResult completeCheckout(CheckoutCommand command) {
-        // 1. Criar e persistir a encomenda no domínio
+        // 1. Criar e persistir a encomenda no domínio com latitude e longitude
         Order order = Order.create(
                 command.buyerId(),
                 command.items(),
-                command.deliveryAddress()
+                command.deliveryAddress(),
+                command.deliveryLatitude(),  // Latitude do destino de entrega
+                command.deliveryLongitude()  // Longitude do destino de entrega
         );
         Order savedOrder = orderRepository.save(order);
 

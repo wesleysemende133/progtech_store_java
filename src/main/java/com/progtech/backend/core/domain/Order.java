@@ -9,28 +9,22 @@ public class Order {
     private List<OrderItem> items;
     private Long totalAmountCents;
     private String currency; // "MZN"
-    private String status;   // PENDING, PAID, CANCELLED, SHIPPED
+    private String status;   // PENDING, PAID, OUT_FOR_DELIVERY, DELIVERED, CANCELLED
+    private Double deliveryLatitude;
+    private Double deliveryLongitude;
     private String deliveryAddress;
     private OffsetDateTime createdAt;
 
-    // 1. Construtor usado ao criar um novo pedido (chamado pelo OrderService)
-    public Order(Long id, Long customerId, List<OrderItem> items, String deliveryAddress) {
-        this.id = id;
-        this.customerId = customerId;
-        this.items = items;
-        this.currency = "MZN";
-        this.status = "PENDING";
-        this.deliveryAddress = deliveryAddress;
-        this.createdAt = OffsetDateTime.now();
-        this.totalAmountCents = calculateTotal();
-    }
-
-    // 2. Construtor usado para re-hidratar a partir da Base de Dados (chamado pelo OrderRepositoryAdapter)
-    public Order(Long id, Long customerId, List<OrderItem> items, String deliveryAddress, String status, Long totalAmountCents, OffsetDateTime createdAt) {
+    // Construtor completo unificado (re-hidratação da BD e criação interna)
+    public Order(Long id, Long customerId, List<OrderItem> items, String deliveryAddress, 
+                 Double deliveryLatitude, Double deliveryLongitude, String status, 
+                 Long totalAmountCents, OffsetDateTime createdAt) {
         this.id = id;
         this.customerId = customerId;
         this.items = items;
         this.deliveryAddress = deliveryAddress;
+        this.deliveryLatitude = deliveryLatitude;
+        this.deliveryLongitude = deliveryLongitude;
         this.status = status != null ? status : "PENDING";
         this.currency = "MZN";
         this.totalAmountCents = totalAmountCents != null ? totalAmountCents : calculateTotal();
@@ -46,12 +40,26 @@ public class Order {
         this.status = "PAID";
     }
 
+    public void markAsOutForDelivery() {
+        if (!"PAID".equalsIgnoreCase(this.status)) {
+            throw new IllegalStateException("A encomenda precisa estar paga para iniciar a entrega.");
+        }
+        this.status = "OUT_FOR_DELIVERY";
+    }
+
+    public void markAsDelivered() {
+        if (!"OUT_FOR_DELIVERY".equalsIgnoreCase(this.status)) {
+            throw new IllegalStateException("A encomenda precisa estar em rota de entrega para ser concluída.");
+        }
+        this.status = "DELIVERED";
+    }
+
     public void cancel() {
         this.status = "CANCELLED";
     }
 
-    public static Order create(Long customerId, List<OrderItem> items, String deliveryAddress) {
-        return new Order(null, customerId, items, deliveryAddress);
+    public static Order create(Long customerId, List<OrderItem> items, String deliveryAddress, Double latitude, Double longitude) {
+        return new Order(null, customerId, items, deliveryAddress, latitude, longitude, "PENDING", null, null);
     }
 
     // Getters
@@ -61,6 +69,8 @@ public class Order {
     public Long getTotalAmountCents() { return totalAmountCents; }
     public String getCurrency() { return currency; }
     public String getStatus() { return status; }
+    public Double getDeliveryLatitude() { return deliveryLatitude; }
+    public Double getDeliveryLongitude() { return deliveryLongitude; }
     public String getDeliveryAddress() { return deliveryAddress; }
     public OffsetDateTime getCreatedAt() { return createdAt; }
 }

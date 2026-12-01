@@ -37,11 +37,20 @@ public class OrderService implements CreateOrderUseCase {
                 .collect(Collectors.toList());
 
         // 3. Criar domínio de ordem
+        long itemsTotalCents = items.stream()
+                .mapToLong(OrderItem::getTotalPriceCents)
+                .sum();
+
         Order order = new Order(
                 null,
                 command.customerId(),
                 items,
-                command.deliveryAddress()
+                command.deliveryAddress(),
+                null,
+                null,
+                "PENDING",
+                itemsTotalCents + shippingFeeCents,
+                null
         );
 
         // 4. Somar a taxa de entrega ao total calculado

@@ -22,6 +22,12 @@ public class OrderJpaEntity {
     @Column(nullable = false)
     private String deliveryAddress;
 
+    @Column(name = "delivery_latitude")
+    private Double deliveryLatitude;
+
+    @Column(name = "delivery_longitude")
+    private Double deliveryLongitude;
+
     @Column(nullable = false)
     private long totalAmountCents;
 
@@ -37,11 +43,16 @@ public class OrderJpaEntity {
 
     public OrderJpaEntity() {}
 
-    public OrderJpaEntity(Long id, Long customerId, String status, String deliveryAddress, long totalAmountCents, String currency, OffsetDateTime createdAt, List<OrderItemJpaEntity> items) {
+    public OrderJpaEntity(Long id, Long customerId, String status, String deliveryAddress, 
+                          Double deliveryLatitude, Double deliveryLongitude, 
+                          long totalAmountCents, String currency, OffsetDateTime createdAt, 
+                          List<OrderItemJpaEntity> items) {
         this.id = id;
         this.customerId = customerId;
         this.status = status;
         this.deliveryAddress = deliveryAddress;
+        this.deliveryLatitude = deliveryLatitude;
+        this.deliveryLongitude = deliveryLongitude;
         this.totalAmountCents = totalAmountCents;
         this.currency = currency;
         this.createdAt = createdAt != null ? createdAt : OffsetDateTime.now();
@@ -56,6 +67,10 @@ public class OrderJpaEntity {
     public void setStatus(String status) { this.status = status; }
     public String getDeliveryAddress() { return deliveryAddress; }
     public void setDeliveryAddress(String deliveryAddress) { this.deliveryAddress = deliveryAddress; }
+    public Double getDeliveryLatitude() { return deliveryLatitude; }
+    public void setDeliveryLatitude(Double deliveryLatitude) { this.deliveryLatitude = deliveryLatitude; }
+    public Double getDeliveryLongitude() { return deliveryLongitude; }
+    public void setDeliveryLongitude(Double deliveryLongitude) { this.deliveryLongitude = deliveryLongitude; }
     public long getTotalAmountCents() { return totalAmountCents; }
     public void setTotalAmountCents(long totalAmountCents) { this.totalAmountCents = totalAmountCents; }
     public String getCurrency() { return currency; }

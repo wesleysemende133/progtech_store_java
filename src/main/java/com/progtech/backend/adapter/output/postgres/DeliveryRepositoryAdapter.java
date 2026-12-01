@@ -28,30 +28,38 @@ public class DeliveryRepositoryAdapter implements DeliveryRepositoryPort {
         return repository.findById(id).map(this::toDomain);
     }
 
+    private DeliveryJpaEntity toJpaEntity(Delivery delivery) {
+        return new DeliveryJpaEntity(
+                delivery.getId(),
+                delivery.getOrderId(),
+                delivery.getDeliveryAddress(),
+                delivery.getPickupLatitude(),   // Mapeia latitude de recolha para o JPA
+                delivery.getPickupLongitude(),  // Mapeia longitude de recolha para o JPA
+                delivery.getDeliveryLatitude(), // Mapeia latitude de entrega para o JPA
+                delivery.getDeliveryLongitude(),// Mapeia longitude de entrega para o JPA
+                delivery.getShippingFeeCents(),
+                delivery.getStatus(),
+                delivery.getCreatedAt()
+        );
+    }
+
+    private Delivery toDomain(DeliveryJpaEntity entity) {
+        return new Delivery(
+                entity.getId(),
+                entity.getOrderId(),
+                entity.getDeliveryAddress(),
+                entity.getPickupLatitude(),   // Recupera latitude de recolha do JPA
+                entity.getPickupLongitude(),  // Recupera longitude de recolha do JPA
+                entity.getDeliveryLatitude(), // Recupera latitude de entrega do JPA
+                entity.getDeliveryLongitude(),// Recupera longitude de entrega do JPA
+                entity.getShippingFeeCents(),
+                entity.getStatus(),
+                entity.getCreatedAt()
+        );
+    }
+
     @Override
     public Optional<Delivery> findByOrderId(Long orderId) {
         return repository.findByOrderId(orderId).map(this::toDomain);
-    }
-
-    private DeliveryJpaEntity toJpaEntity(Delivery d) {
-        return new DeliveryJpaEntity(
-            d.getId(),
-            d.getOrderId(),
-            d.getDeliveryAddress(),
-            d.getShippingFeeCents(),
-            d.getStatus(),
-            d.getUpdatedAt()
-        );
-    }
-
-    private Delivery toDomain(DeliveryJpaEntity e) {
-        return new Delivery(
-            e.getId(),
-            e.getOrderId(),
-            e.getDeliveryAddress(),
-            e.getShippingFeeCents(),
-            e.getStatus(),
-            e.getUpdatedAt()
-        );
     }
 }

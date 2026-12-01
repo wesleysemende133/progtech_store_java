@@ -39,8 +39,20 @@ class DeliveryServiceTest {
 
     @Test
     void shouldDispatchDeliverySuccessfully() {
-        // Given
-        Delivery delivery = new Delivery(1L, 100L, "Av. Julius Nyerere, Maputo", 20000L, "PENDING", Instant.now());
+        // Given (com coordenadas de recolha e destino preenchidas)
+        Delivery delivery = new Delivery(
+                1L, 
+                100L, 
+                "Av. Julius Nyerere, Maputo", 
+                -25.9692, 
+                32.5732, 
+                -25.9553, 
+                32.5892, 
+                20000L, 
+                "PENDING", 
+                Instant.now()
+        );
+        
         when(deliveryRepositoryPort.findById(1L)).thenReturn(Optional.of(delivery));
         when(deliveryRepositoryPort.save(any(Delivery.class))).thenAnswer(inv -> inv.getArgument(0));
 
@@ -56,8 +68,20 @@ class DeliveryServiceTest {
 
     @Test
     void shouldThrowExceptionWhenMarkingDeliveredWithoutDispatch() {
-        // Given
-        Delivery delivery = new Delivery(1L, 100L, "Av. Julius Nyerere, Maputo", 20000L, "PENDING", Instant.now());
+        // Given (com coordenadas de recolha e destino preenchidas)
+        Delivery delivery = new Delivery(
+                1L, 
+                100L, 
+                "Av. Julius Nyerere, Maputo", 
+                -25.9692, 
+                32.5732, 
+                -25.9553, 
+                32.5892, 
+                20000L, 
+                "PENDING", 
+                Instant.now()
+        );
+        
         when(deliveryRepositoryPort.findById(1L)).thenReturn(Optional.of(delivery));
 
         var command = new UpdateDeliveryStatusUseCase.UpdateStatusCommand(1L, "DELIVERED");
