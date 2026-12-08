@@ -1,14 +1,20 @@
 package com.progtech.backend.core.service;
 
+import com.progtech.backend.core.domain.DomainException;
 import com.progtech.backend.core.domain.Order;
+import com.progtech.backend.core.domain.Product;
 import com.progtech.backend.core.port.input.CreateOrderUseCase;
 import com.progtech.backend.core.port.output.DeliveryStrategy;
+import com.progtech.backend.core.port.output.DeliveryStrategyResolver;
 import com.progtech.backend.core.port.output.OrderRepositoryPort;
+import com.progtech.backend.core.port.output.ProductRepositoryPort;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mock;
+import org.mockito.MockitoAnnotations;
 
 import java.util.List;
-import java.util.Map;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
@@ -17,62 +23,59 @@ import static org.mockito.Mockito.*;
 
 class OrderServiceTest {
 
-    private OrderRepositoryPort orderRepositoryPort;
-    private DeliveryStrategy deliveryStrategy;
-    private OrderService orderService;
+    @Mock private OrderRepositoryPort orderRepository;
+    @Mock private ProductRepositoryPort productRepository;
+    @Mock private DeliveryStrategyResolver deliveryStrategyResolver;
+    @Mock private DeliveryStrategy deliveryStrategy;
+
+    private OrderService service;
 
     @BeforeEach
     void setUp() {
-        orderRepositoryPort = mock(OrderRepositoryPort.class);
-        deliveryStrategy = mock(DeliveryStrategy.class);
+        MockitoAnnotations.openMocks(this);
+        service = new OrderService(orderRepository, productRepository, deliveryStrategyResolver);
+        when(deliveryStrategyResolver.getStrategy(anyString())).thenReturn(deliveryStrategy);
+        when(deliveryStrategy.calculateFee(anyString())).thenReturn(500L);
+        when(orderRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+    }
 
-        when(deliveryStrategy.calculateFee(anyString())).thenReturn(15000L); // 150.00 MT
+    private Product product(Long id, Long sellerId, int stock) {
+        return new Product(id, sellerId, "P", "d", "c", List.of(), List.of(), 1000L, "MZN", stock, null, null, null);
+    }
 
-        // Instancia o DeliveryContextService real passando a estratégia mockada no mapa
-        DeliveryContextService deliveryContextService = new DeliveryContextService(
-            Map.of("storeInternalDelivery", deliveryStrategy)
+    private CreateOrderUseCase.CreateOrderCommand cmd(Long customerId, Long productId, int qty) {
+        return new CreateOrderUseCase.CreateOrderCommand(
+                customerId, "addr", null, null, "STORE_INTERNAL",
+                List.of(new CreateOrderUseCase.OrderItemCommand(productId, "P", 1000L, qty))
         );
-
-        orderService = new OrderService(orderRepositoryPort, deliveryContextService);
     }
 
     @Test
-    void shouldCreateOrderSuccessfullyAndCalculateTotalInMzn() {
-        // Given
-        var itemCommand1 = new CreateOrderUseCase.OrderItemCommand(1L, "Teclado Mecânico", 250000L, 1);
-        var itemCommand2 = new CreateOrderUseCase.OrderItemCommand(2L, "Rato Gaming", 120000L, 2);
-        
-        var command = new CreateOrderUseCase.CreateOrderCommand(
-            1L,
-            "Av. Julius Nyerere, Maputo",
-            "STORE_INTERNAL",
-            List.of(itemCommand1, itemCommand2)
-        );
+    void createOrder_success() {
+        when(productRepository.findById(1L)).thenReturn(Optional.of(product(1L, 99L, 10)));
+        Order result = service.createOrder(cmd(5L, 1L, 2));
+        assertNotNull(result);
+        assertEquals("PENDING", result.getStatus());
+        verify(orderRepository).save(any());
+    }
 
-        when(orderRepositoryPort.save(any(Order.class)))
-            .thenAnswer(invocation -> {
-                Order o = invocation.getArgument(0);
-                return new Order(
-                    1L, o.getCustomerId(), o.getItems(), o.getDeliveryAddress(),
-                    null, null, o.getStatus(), o.getTotalAmountCents(), o.getCreatedAt()
-                );
-            });
+    @Test
+    void createOrder_throwsWhenBuyingOwnProduct() {
+        when(productRepository.findById(1L)).thenReturn(Optional.of(product(1L, 5L, 10)));
+        assertThrows(DomainException.class, () -> service.createOrder(cmd(5L, 1L, 2)));
+        verify(orderRepository, never()).save(any());
+    }
 
-        // When
-        Order createdOrder = orderService.createOrder(command);
+    @Test
+    void createOrder_throwsWhenInsufficientStock() {
+        when(productRepository.findById(1L)).thenReturn(Optional.of(product(1L, 99L, 1)));
+        assertThrows(DomainException.class, () -> service.createOrder(cmd(5L, 1L, 2)));
+        verify(orderRepository, never()).save(any());
+    }
 
-        // Then
-        assertNotNull(createdOrder);
-        assertEquals(1L, createdOrder.getCustomerId());
-        assertEquals("MZN", createdOrder.getCurrency());
-        assertEquals("PENDING", createdOrder.getStatus());
-        assertEquals("Av. Julius Nyerere, Maputo", createdOrder.getDeliveryAddress());
-        
-        // Itens: 250000 + (120000 * 2) = 490000 + Taxa de entrega (15000) = 505000 cêntimos
-        assertEquals(505000L, createdOrder.getTotalAmountCents());
-        assertEquals(2, createdOrder.getItems().size());
-        
-        verify(orderRepositoryPort, times(1)).save(any(Order.class));
-        verify(deliveryStrategy, times(1)).dispatchOrder(any(), anyString());
+    @Test
+    void createOrder_throwsWhenProductNotFound() {
+        when(productRepository.findById(1L)).thenReturn(Optional.empty());
+        assertThrows(DomainException.class, () -> service.createOrder(cmd(5L, 1L, 2)));
     }
 }

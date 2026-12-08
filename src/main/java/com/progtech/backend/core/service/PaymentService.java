@@ -1,5 +1,6 @@
 package com.progtech.backend.core.service;
 
+import com.progtech.backend.core.domain.DomainException;
 import com.progtech.backend.core.domain.Order;
 import com.progtech.backend.core.domain.Payment;
 import com.progtech.backend.core.port.input.ProcessPaymentUseCase;
@@ -15,19 +16,11 @@ import java.util.List;
 public class PaymentService implements ProcessPaymentUseCase {
 
     private final PaymentRepositoryPort paymentRepository;
-    private final OrderRepositoryPort orderRepository; // Opcional se for injetado, ou pode ser opcional/nulo se usado apenas no webhook
+    private final OrderRepositoryPort orderRepository;
     private final List<PaymentGatewayPort> paymentGateways;
 
-    public PaymentService(PaymentRepositoryPort paymentRepository, 
-                          List<PaymentGatewayPort> paymentGateways) {
-        this.paymentRepository = paymentRepository;
-        this.orderRepository = null; // Inicializado ou injetado via construtor principal se necessário
-        this.paymentGateways = paymentGateways;
-    }
-
-    // Construtor completo caso precises do orderRepository para os webhooks
-    public PaymentService(PaymentRepositoryPort paymentRepository, 
-                          OrderRepositoryPort orderRepository, 
+    public PaymentService(PaymentRepositoryPort paymentRepository,
+                          OrderRepositoryPort orderRepository,
                           List<PaymentGatewayPort> paymentGateways) {
         this.paymentRepository = paymentRepository;
         this.orderRepository = orderRepository;
@@ -37,16 +30,10 @@ public class PaymentService implements ProcessPaymentUseCase {
     @Override
     @Transactional
     public Payment process(ProcessPaymentCommand command) {
-        // 1. Encontrar o gateway que suporta o método de pagamento
-        PaymentGatewayPort selectedGateway = paymentGateways.stream()
-                .filter(g -> g.supports(command.paymentMethod()))
-                .findFirst()
-                .orElseThrow(() -> new IllegalArgumentException("Método de pagamento não suportado: " + command.paymentMethod()));
+        PaymentGatewayPort selectedGateway = resolveGateway(command.paymentMethod());
 
-        // 2. Gerar ID de transação inicial
         String transactionId = "TXN-" + System.currentTimeMillis();
 
-        // 3. Criar entidade de pagamento com estado PENDING e persistir o registo inicial
         Payment payment = Payment.create(
                 command.orderId(),
                 command.amountCents(),
@@ -56,35 +43,47 @@ public class PaymentService implements ProcessPaymentUseCase {
         );
         Payment savedPayment = paymentRepository.save(payment);
 
-        // 4. Executar o processamento no gateway (M-Pesa / e-Mola)
         boolean success = selectedGateway.process(savedPayment, command.phoneNumberOrCard());
 
         if (success) {
             savedPayment.markAsSuccess(transactionId);
-            savedPayment = paymentRepository.save(savedPayment);
+        } else {
+            savedPayment.markAsFailed();
         }
-
-        return savedPayment;
+        return paymentRepository.save(savedPayment);
     }
 
     @Override
     @Transactional
     public void processCallback(String transactionId, String referenceCode, long amountCents, boolean success, String provider) {
         Payment payment = paymentRepository.findByTransactionId(transactionId)
-                .orElseThrow(() -> new RuntimeException("Pagamento não encontrado para a transação: " + transactionId));
+                .orElseThrow(() -> new DomainException("Pagamento não encontrado para a transação: " + transactionId));
+
+        if (!payment.getPaymentMethod().equalsIgnoreCase(provider)) {
+            throw new DomainException("Provider do callback não corresponde ao pagamento: " + provider);
+        }
+        if (payment.getAmountCents() != amountCents) {
+            throw new DomainException("Valor do callback (" + amountCents + ") não corresponde ao pagamento (" + payment.getAmountCents() + ").");
+        }
 
         if (success) {
-            payment.markAsSuccess(transactionId);
+            payment.markAsSuccess(referenceCode != null ? referenceCode : transactionId);
             paymentRepository.save(payment);
 
-            if (orderRepository != null) {
-                Order order = orderRepository.findById(payment.getOrderId())
-                        .orElseThrow(() -> new RuntimeException("Encomenda não encontrada com o ID: " + payment.getOrderId()));
-                order.markAsPaid();
-                orderRepository.save(order);
-            }
+            Order order = orderRepository.findById(payment.getOrderId())
+                    .orElseThrow(() -> new DomainException("Encomenda não encontrada com o ID: " + payment.getOrderId()));
+            order.markAsPaid();
+            orderRepository.save(order);
         } else {
+            payment.markAsFailed();
             paymentRepository.save(payment);
         }
+    }
+
+    private PaymentGatewayPort resolveGateway(String paymentMethod) {
+        return paymentGateways.stream()
+                .filter(g -> g.supports(paymentMethod))
+                .findFirst()
+                .orElseThrow(() -> new DomainException("Método de pagamento não suportado: " + paymentMethod));
     }
 }

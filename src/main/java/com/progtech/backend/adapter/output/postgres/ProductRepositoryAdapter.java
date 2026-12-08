@@ -51,10 +51,13 @@ public class ProductRepositoryAdapter implements ProductRepositoryPort {
                 product.getName(),
                 product.getDescription(),
                 product.getCategory(),
-                product.getImageUrl(),
+                product.getImageUrls(),
+                product.getAvailableColors(),
                 product.getPriceCents(),
                 product.getCurrency(),
                 product.getStock(),
+                product.getLatitude(),
+                product.getLongitude(),
                 product.getCreatedAt()
         );
     }
@@ -66,10 +69,13 @@ public class ProductRepositoryAdapter implements ProductRepositoryPort {
                 entity.getName(),
                 entity.getDescription(),
                 entity.getCategory(),
-                entity.getImageUrl(),
+                entity.getImageUrls(),
+                entity.getAvailableColors(),
                 entity.getPriceCents(),
                 entity.getCurrency(),
                 entity.getStock(),
+                entity.getLatitude(),
+                entity.getLongitude(),
                 entity.getCreatedAt()
         );
     }
@@ -83,7 +89,7 @@ public class ProductRepositoryAdapter implements ProductRepositoryPort {
 
     @Override
     public List<Product> findBySellerId(Long sellerId) {
-        return repository.findById(sellerId).stream()
+        return repository.findBySellerId(sellerId).stream()
                 .map(this::toDomain)
                 .collect(Collectors.toList());
     }

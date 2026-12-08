@@ -2,6 +2,8 @@ package com.progtech.backend.adapter.output.postgres.entity;
 
 import jakarta.persistence.*;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 
 @Entity
 @Table(name = "products")
@@ -19,7 +21,16 @@ public class ProductJpaEntity {
 
     private String description;
     private String category;
-    private String imageUrl;
+
+    @ElementCollection
+    @CollectionTable(name = "product_images", joinColumns = @JoinColumn(name = "product_id"))
+    @Column(name = "image_url")
+    private List<String> imageUrls = new ArrayList<>();
+
+    @ElementCollection
+    @CollectionTable(name = "product_colors", joinColumns = @JoinColumn(name = "product_id"))
+    @Column(name = "color_name")
+    private List<String> availableColors = new ArrayList<>();
 
     @Column(name = "price_cents", nullable = false)
     private long priceCents;
@@ -29,28 +40,36 @@ public class ProductJpaEntity {
     @Column(nullable = false)
     private int stock;
 
+    @Column(name = "latitude")
+    private Double latitude;
+
+    @Column(name = "longitude")
+    private Double longitude;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
-    // Construtores, Getters e Setters
     public ProductJpaEntity() {}
 
     public ProductJpaEntity(Long id, Long sellerId, String name, String description, 
-                            String category, String imageUrl, long priceCents, 
-                            String currency, int stock, Instant createdAt) {
+                            String category, List<String> imageUrls, List<String> availableColors, 
+                            long priceCents, String currency, int stock, Double latitude, Double longitude, Instant createdAt) {
         this.id = id;
         this.sellerId = sellerId;
         this.name = name;
         this.description = description;
         this.category = category;
-        this.imageUrl = imageUrl;
+        this.imageUrls = imageUrls;
+        this.availableColors = availableColors;
         this.priceCents = priceCents;
         this.currency = currency;
         this.stock = stock;
+        this.latitude = latitude;
+        this.longitude = longitude;
         this.createdAt = createdAt;
     }
 
-    // Getters e Setters omitidos por brevidade (ou gerados via IDE)
+    // Getters e Setters
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
     public Long getSellerId() { return sellerId; }
@@ -61,14 +80,20 @@ public class ProductJpaEntity {
     public void setDescription(String description) { this.description = description; }
     public String getCategory() { return category; }
     public void setCategory(String category) { this.category = category; }
-    public String getImageUrl() { return imageUrl; }
-    public void setImageUrl(String imageUrl) { this.imageUrl = imageUrl; }
+    public List<String> getImageUrls() { return imageUrls; }
+    public void setImageUrls(List<String> imageUrls) { this.imageUrls = imageUrls; }
+    public List<String> getAvailableColors() { return availableColors; }
+    public void setAvailableColors(List<String> availableColors) { this.availableColors = availableColors; }
     public long getPriceCents() { return priceCents; }
     public void setPriceCents(long priceCents) { this.priceCents = priceCents; }
     public String getCurrency() { return currency; }
     public void setCurrency(String currency) { this.currency = currency; }
     public int getStock() { return stock; }
     public void setStock(int stock) { this.stock = stock; }
+    public Double getLatitude() { return latitude; }
+    public void setLatitude(Double latitude) { this.latitude = latitude; }
+    public Double getLongitude() { return longitude; }
+    public void setLongitude(Double longitude) { this.longitude = longitude; }
     public Instant getCreatedAt() { return createdAt; }
     public void setCreatedAt(Instant createdAt) { this.createdAt = createdAt; }
 }

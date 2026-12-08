@@ -42,10 +42,13 @@ public class SellerController {
                 request.name(),
                 request.description(),
                 request.category(),
-                request.imageUrl(),
+                request.imageUrls(),
+                request.availableColors(),
                 request.priceCents(),
                 request.currency(),
-                request.stock()
+                request.stock(),
+                request.latitude(),
+                request.longitude()
         );
 
         Product product = createProductUseCase.create(command);
@@ -58,10 +61,13 @@ public class SellerController {
             String name,
             String description,
             String category,
-            String imageUrl,
+            List<String> imageUrls,
+            List<String> availableColors,
             long priceCents,
             String currency,
-            int stock
+            int stock,
+            Double latitude,
+            Double longitude
     ) {}
 
     public record ProductResponseDTO(
@@ -70,10 +76,13 @@ public class SellerController {
             String name,
             String description,
             String category,
-            String imageUrl,
+            List<String> imageUrls,
+            List<String> availableColors,
             long priceCents,
             String currency,
-            int stock
+            int stock,
+            Double latitude,
+            Double longitude
     ) {
         public static ProductResponseDTO fromDomain(Product product) {
             return new ProductResponseDTO(
@@ -82,10 +91,13 @@ public class SellerController {
                     product.getName(),
                     product.getDescription(),
                     product.getCategory(),
-                    product.getImageUrl(),
+                    product.getImageUrls(),
+                    product.getAvailableColors(),
                     product.getPriceCents(),
                     product.getCurrency(),
-                    product.getStock()
+                    product.getStock(),
+                    product.getLatitude(),
+                    product.getLongitude()
             );
         }
     }

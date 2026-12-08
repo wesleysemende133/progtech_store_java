@@ -6,6 +6,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -27,7 +28,19 @@ class ProductServiceTest {
     void shouldFindProductByIdSuccessfully() {
         // Given
         Product product = new Product(
-            1L, 10L, "Monitor", "Descrição", "Eletrónicos", "url", 1500000L, "MZN", 10, Instant.now()
+            1L, 
+            10L, 
+            "Monitor", 
+            "Descrição", 
+            "Eletrónicos", 
+            List.of("url"), 
+            List.of("Preto", "Prateado"), 
+            1500000L, 
+            "MZN", 
+            10, 
+            -25.9692, 
+            32.5732, 
+            Instant.now()
         );
 
         when(productRepositoryPort.findById(1L)).thenReturn(Optional.of(product));
@@ -38,6 +51,7 @@ class ProductServiceTest {
         // Then
         assertTrue(found.isPresent());
         assertEquals("Monitor", found.get().getName());
+        assertEquals(2, found.get().getAvailableColors().size());
         verify(productRepositoryPort, times(1)).findById(1L);
     }
 }

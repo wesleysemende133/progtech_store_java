@@ -33,6 +33,8 @@ public class OrderController {
         var command = new CreateOrderUseCase.CreateOrderCommand(
                 request.customerId(),
                 request.deliveryAddress(),
+                request.deliveryLatitude(),
+                request.deliveryLongitude(),
                 request.deliveryProvider() != null ? request.deliveryProvider() : "STORE_INTERNAL",
                 itemsCommand
         );
@@ -44,6 +46,8 @@ public class OrderController {
     public record CreateOrderRequest(
             Long customerId,
             String deliveryAddress,
+            Double deliveryLatitude,
+            Double deliveryLongitude,
             String deliveryProvider,
             List<OrderItemRequest> items
     ) {}

@@ -8,16 +8,15 @@ public class Order {
     private Long customerId;
     private List<OrderItem> items;
     private Long totalAmountCents;
-    private String currency; // "MZN"
-    private String status;   // PENDING, PAID, OUT_FOR_DELIVERY, DELIVERED, CANCELLED
+    private String currency;
+    private String status;
     private Double deliveryLatitude;
     private Double deliveryLongitude;
     private String deliveryAddress;
     private OffsetDateTime createdAt;
 
-    // Construtor completo unificado (re-hidratação da BD e criação interna)
-    public Order(Long id, Long customerId, List<OrderItem> items, String deliveryAddress, 
-                 Double deliveryLatitude, Double deliveryLongitude, String status, 
+    public Order(Long id, Long customerId, List<OrderItem> items, String deliveryAddress,
+                 Double deliveryLatitude, Double deliveryLongitude, String status,
                  Long totalAmountCents, OffsetDateTime createdAt) {
         this.id = id;
         this.customerId = customerId;
@@ -42,14 +41,14 @@ public class Order {
 
     public void markAsOutForDelivery() {
         if (!"PAID".equalsIgnoreCase(this.status)) {
-            throw new IllegalStateException("A encomenda precisa estar paga para iniciar a entrega.");
+            throw new DomainException("A encomenda precisa estar paga para iniciar a entrega.");
         }
         this.status = "OUT_FOR_DELIVERY";
     }
 
     public void markAsDelivered() {
         if (!"OUT_FOR_DELIVERY".equalsIgnoreCase(this.status)) {
-            throw new IllegalStateException("A encomenda precisa estar em rota de entrega para ser concluída.");
+            throw new DomainException("A encomenda precisa estar em rota de entrega para ser concluída.");
         }
         this.status = "DELIVERED";
     }
@@ -62,7 +61,6 @@ public class Order {
         return new Order(null, customerId, items, deliveryAddress, latitude, longitude, "PENDING", null, null);
     }
 
-    // Getters
     public Long getId() { return id; }
     public Long getCustomerId() { return customerId; }
     public List<OrderItem> getItems() { return items; }

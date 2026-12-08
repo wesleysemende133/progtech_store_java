@@ -6,8 +6,10 @@ import com.progtech.backend.core.port.input.UpdateStockUseCase;
 import com.progtech.backend.core.port.output.ProductRepositoryPort;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mock;
+import org.mockito.MockitoAnnotations;
 
-import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -16,53 +18,55 @@ import static org.mockito.Mockito.*;
 
 class InventoryServiceTest {
 
-    private ProductRepositoryPort productRepositoryPort;
-    private InventoryService inventoryService;
+    @Mock private ProductRepositoryPort productRepository;
+    private InventoryService service;
 
     @BeforeEach
     void setUp() {
-        productRepositoryPort = mock(ProductRepositoryPort.class);
-        inventoryService = new InventoryService(productRepositoryPort);
+        MockitoAnnotations.openMocks(this);
+        service = new InventoryService(productRepository);
+    }
+
+    private Product product(int stock) {
+        return new Product(1L, 9L, "P", "d", "c", List.of(), List.of(), 1000L, "MZN", stock, null, null, null);
     }
 
     @Test
-    void shouldDecreaseStockSuccessfully() {
-        // Given
-        Product existingProduct = new Product(
-            1L, 10L, "Laptop Pro", "Descrição", "Eletrónicos", "url", 750000L, "MZN", 10, Instant.now()
-        );
-
-        when(productRepositoryPort.findById(1L)).thenReturn(Optional.of(existingProduct));
-        when(productRepositoryPort.save(any(Product.class))).thenAnswer(inv -> inv.getArgument(0));
-
-        var command = new UpdateStockUseCase.StockUpdateCommand(1L, 3, true);
-
-        // When
-        inventoryService.updateStock(command);
-
-        // Then
-        assertEquals(7, existingProduct.getStock());
-        verify(productRepositoryPort, times(1)).save(existingProduct);
+    void updateStock_decreases() {
+        when(productRepository.findById(1L)).thenReturn(Optional.of(product(10)));
+        service.updateStock(new UpdateStockUseCase.StockUpdateCommand(1L, 3, true));
+        verify(productRepository).save(argThat(p -> p.getStock() == 7));
     }
 
     @Test
-    void shouldThrowExceptionWhenDecreasingBeyondAvailableStock() {
-        // Given
-        Product existingProduct = new Product(
-            1L, 10L, "Laptop Pro", "Descrição", "Eletrónicos", "url", 750000L, "MZN", 2, Instant.now()
-        );
+    void updateStock_increases() {
+        when(productRepository.findById(1L)).thenReturn(Optional.of(product(10)));
+        service.updateStock(new UpdateStockUseCase.StockUpdateCommand(1L, 3, false));
+        verify(productRepository).save(argThat(p -> p.getStock() == 13));
+    }
 
-        when(productRepositoryPort.findById(1L)).thenReturn(Optional.of(existingProduct));
+    @Test
+    void updateStock_throwsWhenNegativeResult() {
+        when(productRepository.findById(1L)).thenReturn(Optional.of(product(2)));
+        assertThrows(DomainException.class,
+                () -> service.updateStock(new UpdateStockUseCase.StockUpdateCommand(1L, 5, true)));
+    }
 
-        var command = new UpdateStockUseCase.StockUpdateCommand(1L, 5, true);
+    @Test
+    void decreaseStock_success() {
+        when(productRepository.findById(1L)).thenReturn(Optional.of(product(10)));
+        service.decreaseStock(1L, 4);
+        verify(productRepository).save(argThat(p -> p.getStock() == 6));
+    }
 
-        // When & Then
-        DomainException exception = assertThrows(
-            DomainException.class,
-            () -> inventoryService.updateStock(command)
-        );
+    @Test
+    void decreaseStock_throwsWhenInsufficient() {
+        when(productRepository.findById(1L)).thenReturn(Optional.of(product(2)));
+        assertThrows(DomainException.class, () -> service.decreaseStock(1L, 5));
+    }
 
-        assertEquals("O stock não pode ser negativo.", exception.getMessage());
-        verify(productRepositoryPort, never()).save(any(Product.class));
+    @Test
+    void decreaseStock_throwsWhenQuantityZero() {
+        assertThrows(DomainException.class, () -> service.decreaseStock(1L, 0));
     }
 }

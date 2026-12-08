@@ -1,81 +1,90 @@
 package com.progtech.backend.core.service;
 
+import com.progtech.backend.core.domain.DomainException;
+import com.progtech.backend.core.domain.Order;
 import com.progtech.backend.core.domain.Payment;
 import com.progtech.backend.core.port.input.ProcessPaymentUseCase;
+import com.progtech.backend.core.port.output.OrderRepositoryPort;
 import com.progtech.backend.core.port.output.PaymentGatewayPort;
 import com.progtech.backend.core.port.output.PaymentRepositoryPort;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.mockito.Mockito;
+import org.mockito.Mock;
+import org.mockito.MockitoAnnotations;
 
 import java.util.List;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 
 class PaymentServiceTest {
 
-    private PaymentRepositoryPort paymentRepositoryPort;
-    private PaymentGatewayPort mpesaGatewayPort;
-    private PaymentService paymentService;
+    @Mock private PaymentRepositoryPort paymentRepository;
+    @Mock private OrderRepositoryPort orderRepository;
+    @Mock private PaymentGatewayPort gateway;
+
+    private PaymentService service;
 
     @BeforeEach
     void setUp() {
-        paymentRepositoryPort = mock(PaymentRepositoryPort.class);
-        mpesaGatewayPort = mock(PaymentGatewayPort.class);
-
-        // Configurar o mock do gateway para suportar "MPESA"
-        when(mpesaGatewayPort.supports("MPESA")).thenReturn(true);
-        when(mpesaGatewayPort.process(any(Payment.class), eq("841234567"))).thenReturn(true);
-
-        // Criar o serviço injetando a lista de gateways
-        paymentService = new PaymentService(paymentRepositoryPort, List.of(mpesaGatewayPort));
+        MockitoAnnotations.openMocks(this);
+        when(gateway.supports("MPESA")).thenReturn(true);
+        service = new PaymentService(paymentRepository, orderRepository, List.of(gateway));
+        when(paymentRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
     }
 
     @Test
-    void shouldProcessPaymentSuccessfullyWithMpesa() {
-        // Given
-        var command = new ProcessPaymentUseCase.ProcessPaymentCommand(
-            100L, 150000L, "MPESA", "841234567"
-        );
+    void process_marksSuccessWhenGatewaySucceeds() {
+        when(gateway.process(any(), anyString())).thenReturn(true);
+        var cmd = new ProcessPaymentUseCase.ProcessPaymentCommand(1L, 1000L, "MPESA", "840000000");
 
-        when(paymentRepositoryPort.save(any(Payment.class)))
-            .thenAnswer(invocation -> {
-                Payment p = invocation.getArgument(0);
-                // Simula atribuição de ID na base de dados se for null
-                return new Payment(
-                    1L, p.getOrderId(), p.getAmountCents(), p.getCurrency(),
-                    p.getPaymentMethod(), p.getStatus(), p.getTransactionId(), p.getCreatedAt()
-                );
-            });
+        Payment result = service.process(cmd);
 
-        // When
-        Payment processedPayment = paymentService.process(command);
-
-        // Then
-        assertNotNull(processedPayment);
-        assertEquals("SUCCESS", processedPayment.getStatus());
-        assertEquals("MZN", processedPayment.getCurrency());
-        assertEquals(150000L, processedPayment.getAmountCents());
-        assertNotNull(processedPayment.getTransactionId());
-        verify(paymentRepositoryPort, times(2)).save(any(Payment.class));
+        assertEquals("SUCCESS", result.getStatus());
+        assertNotNull(result.getTransactionId());
+        verify(paymentRepository, times(2)).save(any());
     }
 
     @Test
-    void shouldFailWhenPaymentMethodIsNotSupported() {
-        // Given
-        var command = new ProcessPaymentUseCase.ProcessPaymentCommand(
-            100L, 50000L, "INVALID_METHOD", "821234567"
-        );
+    void process_marksFailedWhenGatewayFails() {
+        when(gateway.process(any(), anyString())).thenReturn(false);
+        var cmd = new ProcessPaymentUseCase.ProcessPaymentCommand(1L, 1000L, "MPESA", "840000000");
 
-        // When & Then
-        IllegalArgumentException exception = assertThrows(
-            IllegalArgumentException.class,
-            () -> paymentService.process(command)
-        );
+        Payment result = service.process(cmd);
 
-        assertTrue(exception.getMessage().contains("Método de pagamento não suportado"));
-        verify(paymentRepositoryPort, never()).save(any(Payment.class));
+        assertEquals("FAILED", result.getStatus());
+        verify(paymentRepository, times(2)).save(any());
+    }
+
+    @Test
+    void process_throwsWhenGatewayNotSupported() {
+        var cmd = new ProcessPaymentUseCase.ProcessPaymentCommand(1L, 1000L, "VODACOM", "840000000");
+        assertThrows(DomainException.class, () -> service.process(cmd));
+    }
+
+    @Test
+    void processCallback_validatesAmount() {
+        Payment p = new Payment(1L, 10L, 1000L, "MZN", "MPESA", "PENDING", "TXN-1", null);
+        when(paymentRepository.findByTransactionId("TXN-1")).thenReturn(Optional.of(p));
+
+        assertThrows(DomainException.class,
+                () -> service.processCallback("TXN-1", "REF", 500L, true, "MPESA"));
+    }
+
+    @Test
+    void processCallback_marksOrderPaid() {
+        Payment p = new Payment(1L, 10L, 1000L, "MZN", "MPESA", "PENDING", "TXN-1", null);
+        Order o = new Order(10L, 5L, List.of(), "addr", null, null, "PENDING", 1000L, null);
+        when(paymentRepository.findByTransactionId("TXN-1")).thenReturn(Optional.of(p));
+        when(orderRepository.findById(10L)).thenReturn(Optional.of(o));
+
+        service.processCallback("TXN-1", "REF-X", 1000L, true, "MPESA");
+
+        assertEquals("PAID", o.getStatus());
+        verify(orderRepository).save(o);
+        verify(paymentRepository).save(p);
     }
 }

@@ -1,6 +1,7 @@
 package com.progtech.backend.core.port.input;
 
 import com.progtech.backend.core.domain.Product;
+import java.util.List;
 
 public interface CreateProductUseCase {
     record CreateProductCommand(
@@ -8,10 +9,13 @@ public interface CreateProductUseCase {
         String name,
         String description,
         String category,
-        String imageUrl,
+        List<String> imageUrls,
+        List<String> availableColors,
         long priceCents,
         String currency,
-        int stock
+        int stock,
+        Double latitude,
+        Double longitude
     ) {}
 
     Product create(CreateProductCommand command);

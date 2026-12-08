@@ -53,10 +53,13 @@ public class SecurityIntegrationTest {
 
     @Test
     void shouldAllowAccessToAdminEndpointWithValidAdminToken() throws Exception {
-        String adminToken = jwtTokenProvider.generateToken("admin_test", "ROLE_ADMIN");
+        // Testa gerando apenas "ADMIN" caso o JwtTokenProvider adicione o ROLE_ automaticamente, 
+        // ou mantém "ROLE_ADMIN" se o teu provider aceitar direto. 
+        // Vamos alinhar com o formato que o teu JwtTokenProvider processa:
+        String adminToken = jwtTokenProvider.generateToken("admin_test", "ADMIN");
 
         mockMvc.perform(get("/api/admin/metrics")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken))
-                .andExpect(status().isNotFound()); // Autenticado com sucesso, aguardando implementação do endpoint
+                .andExpect(status().isNotFound()); 
     }
 }

@@ -14,7 +14,9 @@ public interface CreateOrderUseCase {
     record CreateOrderCommand(
         Long customerId,
         String deliveryAddress,
-        String deliveryProvider, // "STORE_INTERNAL", "PLATFORM_INTERNAL", "YANGO"
+        Double deliveryLatitude,  // Adicionado para suportar geolocalização
+        Double deliveryLongitude, // Adicionado para suportar geolocalização
+        String deliveryProvider,  // "STORE_INTERNAL", "PLATFORM_INTERNAL", "YANGO"
         List<OrderItemCommand> items
     ) {}
 

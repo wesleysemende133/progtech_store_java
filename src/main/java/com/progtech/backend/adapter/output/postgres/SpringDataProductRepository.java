@@ -11,6 +11,9 @@ import java.util.List;
 @Repository
 public interface SpringDataProductRepository extends JpaRepository<ProductJpaEntity, Long> {
 
+    // Método para encontrar produtos por vendedor
+    List<ProductJpaEntity> findBySellerId(Long sellerId);
+
     @Query(value = "SELECT * FROM products p WHERE " +
                    "(:name IS NULL OR LOWER(p.name) LIKE LOWER(CONCAT('%', CAST(:name AS TEXT), '%'))) AND " +
                    "(:category IS NULL OR p.category = :category) AND " +
