@@ -64,7 +64,7 @@ public class AuthController {
 
     @PostMapping("/register")
     public ResponseEntity<User> register(@RequestBody RegisterRequest request) {
-        com.progtech.backend.core.domain.enumeration.Role domainRole = 
+        com.progtech.backend.core.domain.enumeration.Role domainRole =
             com.progtech.backend.core.domain.enumeration.Role.fromValue(request.getRole());
 
         AuthUserCase.AuthUserCaseCommand command = new AuthUserCase.AuthUserCaseCommand(
@@ -95,12 +95,18 @@ public class AuthController {
                 .map(auth -> auth.getAuthority().replace("ROLE_", ""))
                 .orElse("CUSTOMER");
 
-            // Chamada correta com duas Strings (email e role)
             String token = jwtTokenProvider.generateToken(request.getEmail(), role);
+
+            User user = authService.findUserByEmail(request.getEmail())
+                .orElseThrow(() -> new RuntimeException("Utilizador autenticado não encontrado na base de dados."));
 
             Map<String, Object> response = new HashMap<>();
             response.put("token", token);
-            response.put("username", request.getEmail().split("@")[0]);
+            response.put("type", "Bearer");
+            response.put("id", user.getId());
+            response.put("name", user.getName());
+            response.put("email", user.getEmail());
+            response.put("username", user.getEmail().split("@")[0]);
             response.put("roles", List.of(role));
 
             return ResponseEntity.ok(response);
