@@ -3,6 +3,7 @@ package com.progtech.backend.infrastructure.security;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import javax.crypto.SecretKey;
@@ -12,9 +13,16 @@ import java.util.Date;
 @Component
 public class JwtTokenProvider {
 
-    // Chave secreta robusta (em produção, deve vir de uma variável de ambiente)
-    private final String jwtSecret = "ProgTechStoreSuperSecretKeyForJwtAuthenticationWithAtLeast256BitsLength!";
-    private final long jwtExpirationMs = 86400000L; // 24 horas
+    private final String jwtSecret;
+    private final long jwtExpirationMs;
+
+    public JwtTokenProvider(
+            @Value("${jwt.secret:ProgTechStoreSuperSecretKeyForJwtAuthenticationWithAtLeast256BitsLength!}") String jwtSecret,
+            @Value("${jwt.expiration-ms:86400000}") long jwtExpirationMs
+    ) {
+        this.jwtSecret = jwtSecret;
+        this.jwtExpirationMs = jwtExpirationMs;
+    }
 
     private SecretKey getSigningKey() {
         return Keys.hmacShaKeyFor(jwtSecret.getBytes(StandardCharsets.UTF_8));
@@ -23,10 +31,10 @@ public class JwtTokenProvider {
     public String generateToken(String username, String role) {
         Date now = new Date();
         Date expiryDate = new Date(now.getTime() + jwtExpirationMs);
-
+        String authority = role.startsWith("ROLE_") ? role : "ROLE_" + role;
         return Jwts.builder()
                 .subject(username)
-                .claim("role", role)
+                .claim("role", authority)
                 .issuedAt(now)
                 .expiration(expiryDate)
                 .signWith(getSigningKey())
@@ -34,32 +42,18 @@ public class JwtTokenProvider {
     }
 
     public String getUsernameFromToken(String token) {
-        Claims claims = Jwts.parser()
-                .verifyWith(getSigningKey())
-                .build()
-                .parseSignedClaims(token)
-                .getPayload();
-        return claims.getSubject();
+        return parseClaims(token).getSubject();
     }
 
     public String getRoleFromToken(String token) {
-        Claims claims = Jwts.parser()
-                .verifyWith(getSigningKey())
-                .build()
-                .parseSignedClaims(token)
-                .getPayload();
-        return claims.get("role", String.class);
+        return parseClaims(token).get("role", String.class);
     }
 
     public boolean validateToken(String token) {
-        try {
-            Jwts.parser()
-                    .verifyWith(getSigningKey())
-                    .build()
-                    .parseSignedClaims(token);
-            return true;
-        } catch (Exception e) {
-            return false;
-        }
+        try { parseClaims(token); return true; } catch (Exception e) { return false; }
+    }
+
+    private Claims parseClaims(String token) {
+        return Jwts.parser().verifyWith(getSigningKey()).build().parseSignedClaims(token).getPayload();
     }
 }
