@@ -95,8 +95,8 @@ public class SellerController {
                         d.getProductName(),
                         d.getCustomerName() != null ? d.getCustomerName() : "Cliente #" + d.getCustomerId(),
                         d.getDeliveryAddress(),
-                        d.getDeliveryLatitude(),   // Adicionado
-                        d.getDeliveryLongitude(),  // Adicionado
+                        d.getDeliveryLatitude(),
+                        d.getDeliveryLongitude(),
                         d.getStatus(),
                         d.getCreatedAt() != null ? d.getCreatedAt().toString() : ""
                 ))
@@ -119,25 +119,43 @@ public class SellerController {
 
         List<SpringDataOrderRepository.OrderDetailsView> details = springDataOrderRepository.findAllOrderDetails();
 
+        // Total de Vendas (número de itens vendidos)
         long totalSales = details.stream()
                 .filter(d -> sellerProductIds.contains(d.getProductId()))
                 .count();
 
+        // Produtos Vendidos (quantidade)
+        long productsSold = details.stream()
+                .filter(d -> sellerProductIds.contains(d.getProductId()))
+                .mapToLong(d -> d.getQuantity())
+                .sum();
+
+        // Receita Total (soma de todos os itens vendidos)
         long totalRevenueCents = details.stream()
                 .filter(d -> sellerProductIds.contains(d.getProductId()))
                 .mapToLong(d -> d.getUnitPriceCents() * d.getQuantity())
                 .sum();
 
-        long productsSold = details.stream()
+        // Saldo Pendente: Ordens com status PAID (pagas, mas ainda não entregues)
+        long pendingBalanceCents = details.stream()
                 .filter(d -> sellerProductIds.contains(d.getProductId()))
-                .mapToLong(d -> d.getQuantity())
+                .filter(d -> "PAID".equalsIgnoreCase(d.getStatus()))
+                .mapToLong(d -> d.getUnitPriceCents() * d.getQuantity())
+                .sum();
+
+        // Saldo Disponível: Ordens com status DELIVERED (entregues, prontas para saque)
+        long availableBalanceCents = details.stream()
+                .filter(d -> sellerProductIds.contains(d.getProductId()))
+                .filter(d -> "DELIVERED".equalsIgnoreCase(d.getStatus()))
+                .mapToLong(d -> d.getUnitPriceCents() * d.getQuantity())
                 .sum();
 
         DashboardMetricsDTO metrics = new DashboardMetricsDTO(
                 (int) totalSales,
                 (int) productsSold,
                 totalRevenueCents,
-                totalRevenueCents
+                pendingBalanceCents,
+                availableBalanceCents
         );
 
         return ResponseEntity.ok(metrics);
@@ -165,7 +183,6 @@ public class SellerController {
         }
     }
 
-    // DTO Atualizado com Coordenadas
     public record SaleAlertDTO(
             String id,
             String productName,
@@ -178,7 +195,10 @@ public class SellerController {
     ) {}
 
     public record DashboardMetricsDTO(
-            int totalSales, int productsSold,
-            long totalRevenueCents, long currentBalanceCents
+            int totalSales,
+            int productsSold,
+            long totalRevenueCents,
+            long pendingBalanceCents,
+            long availableBalanceCents
     ) {}
 }
