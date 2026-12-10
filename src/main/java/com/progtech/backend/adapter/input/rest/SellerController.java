@@ -1,7 +1,6 @@
 package com.progtech.backend.adapter.input.rest;
 
-import com.progtech.backend.core.domain.Order;
-import com.progtech.backend.core.domain.OrderItem;
+import com.progtech.backend.adapter.output.postgres.SpringDataOrderRepository;
 import com.progtech.backend.core.domain.Product;
 import com.progtech.backend.core.domain.User;
 import com.progtech.backend.core.port.input.CreateProductUseCase;
@@ -27,17 +26,20 @@ public class SellerController {
     private final OrderRepositoryPort orderRepositoryPort;
     private final ProductRepositoryPort productRepositoryPort;
     private final UserRepositoryPort userRepositoryPort;
+    private final SpringDataOrderRepository springDataOrderRepository;
 
     public SellerController(GetSellerProductsUseCase getSellerProductsUseCase,
                             CreateProductUseCase createProductUseCase,
                             OrderRepositoryPort orderRepositoryPort,
                             ProductRepositoryPort productRepositoryPort,
-                            UserRepositoryPort userRepositoryPort) {
+                            UserRepositoryPort userRepositoryPort,
+                            SpringDataOrderRepository springDataOrderRepository) {
         this.getSellerProductsUseCase = getSellerProductsUseCase;
         this.createProductUseCase = createProductUseCase;
         this.orderRepositoryPort = orderRepositoryPort;
         this.productRepositoryPort = productRepositoryPort;
         this.userRepositoryPort = userRepositoryPort;
+        this.springDataOrderRepository = springDataOrderRepository;
     }
 
     @GetMapping("/products/{sellerId}")
@@ -84,29 +86,20 @@ public class SellerController {
                 .map(Product::getId)
                 .collect(Collectors.toList());
 
-        List<Order> allOrders = orderRepositoryPort.findAll();
+        List<SpringDataOrderRepository.OrderDetailsView> details = springDataOrderRepository.findAllOrderDetails();
 
-        // Mapeia para o formato que o frontend espera (SaleAlert)
-        List<SaleAlertDTO> alerts = allOrders.stream()
-                .filter(order -> order.getItems().stream()
-                        .anyMatch(item -> sellerProductIds.contains(item.getProductId())))
-                .flatMap(order -> {
-                    // Tenta buscar o nome do comprador
-                    String buyerName = userRepositoryPort.findUserById(order.getCustomerId())
-                            .map(User::getName)
-                            .orElse("Cliente #" + order.getCustomerId());
-
-                    return order.getItems().stream()
-                            .filter(item -> sellerProductIds.contains(item.getProductId()))
-                            .map(item -> new SaleAlertDTO(
-                                    "ORD-" + order.getId(), 
-                                    item.getProductName(),
-                                    buyerName, 
-                                    order.getDeliveryAddress(), // Localização de entrega
-                                    order.getStatus(),
-                                    order.getCreatedAt().toString()
-                            ));
-                })
+        List<SaleAlertDTO> alerts = details.stream()
+                .filter(d -> sellerProductIds.contains(d.getProductId()))
+                .map(d -> new SaleAlertDTO(
+                        "ORD-" + d.getOrderId(),
+                        d.getProductName(),
+                        d.getCustomerName() != null ? d.getCustomerName() : "Cliente #" + d.getCustomerId(),
+                        d.getDeliveryAddress(),
+                        d.getDeliveryLatitude(),   // Adicionado
+                        d.getDeliveryLongitude(),  // Adicionado
+                        d.getStatus(),
+                        d.getCreatedAt() != null ? d.getCreatedAt().toString() : ""
+                ))
                 .collect(Collectors.toList());
 
         return ResponseEntity.ok(alerts);
@@ -124,34 +117,27 @@ public class SellerController {
                 .map(Product::getId)
                 .collect(Collectors.toList());
 
-        List<Order> allOrders = orderRepositoryPort.findAll();
+        List<SpringDataOrderRepository.OrderDetailsView> details = springDataOrderRepository.findAllOrderDetails();
 
-        long totalSales = allOrders.stream()
-                .filter(order -> order.getItems().stream()
-                        .anyMatch(item -> sellerProductIds.contains(item.getProductId())))
+        long totalSales = details.stream()
+                .filter(d -> sellerProductIds.contains(d.getProductId()))
                 .count();
 
-        long totalRevenueCents = allOrders.stream()
-                .filter(order -> order.getItems().stream()
-                        .anyMatch(item -> sellerProductIds.contains(item.getProductId())))
-                .flatMap(order -> order.getItems().stream()
-                        .filter(item -> sellerProductIds.contains(item.getProductId())))
-                .mapToLong(item -> item.getUnitPriceCents() * item.getQuantity())
+        long totalRevenueCents = details.stream()
+                .filter(d -> sellerProductIds.contains(d.getProductId()))
+                .mapToLong(d -> d.getUnitPriceCents() * d.getQuantity())
                 .sum();
 
-        long productsSold = allOrders.stream()
-                .filter(order -> order.getItems().stream()
-                        .anyMatch(item -> sellerProductIds.contains(item.getProductId())))
-                .flatMap(order -> order.getItems().stream()
-                        .filter(item -> sellerProductIds.contains(item.getProductId())))
-                .mapToLong(OrderItem::getQuantity)
+        long productsSold = details.stream()
+                .filter(d -> sellerProductIds.contains(d.getProductId()))
+                .mapToLong(d -> d.getQuantity())
                 .sum();
 
         DashboardMetricsDTO metrics = new DashboardMetricsDTO(
                 (int) totalSales,
                 (int) productsSold,
                 totalRevenueCents,
-                totalRevenueCents 
+                totalRevenueCents
         );
 
         return ResponseEntity.ok(metrics);
@@ -179,13 +165,20 @@ public class SellerController {
         }
     }
 
+    // DTO Atualizado com Coordenadas
     public record SaleAlertDTO(
-            String id, String productName, String buyerName, 
-            String deliveryLocation, String status, String createdAt
+            String id,
+            String productName,
+            String buyerName,
+            String deliveryLocation,
+            Double deliveryLatitude,
+            Double deliveryLongitude,
+            String status,
+            String createdAt
     ) {}
 
     public record DashboardMetricsDTO(
-            int totalSales, int productsSold, 
+            int totalSales, int productsSold,
             long totalRevenueCents, long currentBalanceCents
     ) {}
 }
