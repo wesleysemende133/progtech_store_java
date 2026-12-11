@@ -1,9 +1,14 @@
 package com.progtech.backend.adapter.input.rest;
 
 import com.progtech.backend.core.domain.Order;
+import com.progtech.backend.core.domain.User;
 import com.progtech.backend.core.port.input.CreateOrderUseCase;
+import com.progtech.backend.core.port.output.OrderRepositoryPort;
+import com.progtech.backend.core.port.output.UserRepositoryPort;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -14,9 +19,15 @@ import java.util.stream.Collectors;
 public class OrderController {
 
     private final CreateOrderUseCase createOrderUseCase;
+    private final OrderRepositoryPort orderRepository;
+    private final UserRepositoryPort userRepository;
 
-    public OrderController(CreateOrderUseCase createOrderUseCase) {
+    public OrderController(CreateOrderUseCase createOrderUseCase,
+                           OrderRepositoryPort orderRepository,
+                           UserRepositoryPort userRepository) {
         this.createOrderUseCase = createOrderUseCase;
+        this.orderRepository = orderRepository;
+        this.userRepository = userRepository;
     }
 
     @PostMapping
@@ -43,6 +54,44 @@ public class OrderController {
         return ResponseEntity.status(HttpStatus.CREATED).body(OrderResponseDTO.fromDomain(order));
     }
 
+    @GetMapping
+    @PreAuthorize("hasRole('CUSTOMER')")
+    public ResponseEntity<List<OrderResponseDTO>> getMyOrders(Authentication authentication) {
+        String email = authentication.getName();
+        User user = userRepository.findUserByEmail(email)
+                .orElseThrow(() -> new RuntimeException("Utilizador não encontrado"));
+
+        List<Order> orders = orderRepository.findAll().stream()
+                .filter(o -> o.getCustomerId().equals(user.getId()))
+                .collect(Collectors.toList());
+
+        List<OrderResponseDTO> response = orders.stream()
+                .map(OrderResponseDTO::fromDomain)
+                .collect(Collectors.toList());
+
+        return ResponseEntity.ok(response);
+    }
+
+    @PostMapping("/{id}/confirm-receipt")
+    @PreAuthorize("hasRole('CUSTOMER')")
+    public ResponseEntity<Void> confirmReceipt(@PathVariable Long id, Authentication authentication) {
+        String email = authentication.getName();
+        User user = userRepository.findUserByEmail(email)
+                .orElseThrow(() -> new RuntimeException("Utilizador não encontrado"));
+
+        Order order = orderRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("Encomenda não encontrada"));
+
+        if (!order.getCustomerId().equals(user.getId())) {
+            return ResponseEntity.status(403).build();
+        }
+
+        order.confirmReceipt();
+        orderRepository.save(order);
+        return ResponseEntity.ok().build();
+    }
+
+    // --- DTOs ---
     public record CreateOrderRequest(
             Long customerId,
             String deliveryAddress,
