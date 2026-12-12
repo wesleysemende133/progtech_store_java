@@ -12,6 +12,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.List;
+import java.util.stream.Collectors;
 
 @Service
 public class DeliveryService implements UpdateDeliveryStatusUseCase {
@@ -65,6 +67,23 @@ public class DeliveryService implements UpdateDeliveryStatusUseCase {
         return deliveryRepository.save(delivery);
     }
 
+    // NOVO: Encontrar entregas num raio de X km
+    public List<Delivery> findNearbyDeliveries(double lat, double lng, double radiusKm) {
+        return deliveryRepository.findAll().stream()
+                .filter(d -> "AWAITING_COURIER".equalsIgnoreCase(d.getStatus()))
+                .filter(d -> {
+                    if (d.getDeliveryLatitude() == null || d.getDeliveryLongitude() == null) {
+                        return false;
+                    }
+                    double distance = distanceCalculator.calculateDistance(
+                            lat, lng,
+                            d.getDeliveryLatitude(), d.getDeliveryLongitude()
+                    );
+                    return distance <= radiusKm;
+                })
+                .collect(Collectors.toList());
+    }
+
     @Override
     @Transactional
     public void updateStatus(UpdateStatusCommand command) {
@@ -74,7 +93,6 @@ public class DeliveryService implements UpdateDeliveryStatusUseCase {
         delivery.updateStatus(command.newStatus());
         deliveryRepository.save(delivery);
 
-        // Se a entrega foi concluída, atualiza a Order para DELIVERED
         if ("DELIVERED".equalsIgnoreCase(command.newStatus())) {
             Order order = orderRepositoryPort.findById(delivery.getOrderId())
                     .orElseThrow(() -> new RuntimeException("Encomenda não encontrada com o ID: " + delivery.getOrderId()));
