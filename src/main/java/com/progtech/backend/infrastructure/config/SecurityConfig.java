@@ -51,6 +51,7 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.GET, "/api/products/**").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/products/*/reviews").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/products").hasAnyRole("SELLER", "ADMIN")
+		.requestMatchers(HttpMethod.GET, "/api/delivery/hubs").permitAll()
                 .requestMatchers(HttpMethod.DELETE, "/api/products/**").hasAnyRole("SELLER", "ADMIN")
                 .requestMatchers("/api/delivery/fee-estimate").hasAnyRole("CUSTOMER", "DELIVERY", "ADMIN", "SELLER")
                 .requestMatchers("/api/delivery/**", "/api/deliveries/**").hasAnyRole("DELIVERY", "ADMIN", "SELLER")
