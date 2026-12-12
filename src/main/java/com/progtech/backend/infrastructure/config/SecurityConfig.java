@@ -47,16 +47,31 @@ public class SecurityConfig {
             .csrf(csrf -> csrf.disable())
             .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(auth -> auth
+                // Público
                 .requestMatchers("/api/auth/**", "/api/payments/webhook/**", "/uploads/**").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/products/**").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/products/*/reviews").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/delivery/hubs").permitAll()
+
+                // Produtos (SELLER/ADMIN)
                 .requestMatchers(HttpMethod.POST, "/api/products").hasAnyRole("SELLER", "ADMIN")
-		.requestMatchers(HttpMethod.GET, "/api/delivery/hubs").permitAll()
                 .requestMatchers(HttpMethod.DELETE, "/api/products/**").hasAnyRole("SELLER", "ADMIN")
+
+                // Estimativa de frete (qualquer autenticado)
                 .requestMatchers("/api/delivery/fee-estimate").hasAnyRole("CUSTOMER", "DELIVERY", "ADMIN", "SELLER")
-                .requestMatchers("/api/delivery/**", "/api/deliveries/**").hasAnyRole("DELIVERY", "ADMIN", "SELLER")
+
+                // Entregas (apenas DELIVERY e ADMIN)
+                .requestMatchers("/api/deliveries/**").hasAnyRole("DELIVERY", "ADMIN")
+
+                // Outros endpoints de delivery (SELLER também pode ver)
+                .requestMatchers("/api/delivery/**").hasAnyRole("DELIVERY", "ADMIN", "SELLER")
+
+                // Checkout (qualquer autenticado)
                 .requestMatchers("/api/checkout/**", "/api/checkout").hasAnyRole("CUSTOMER", "SELLER", "DELIVERY", "ADMIN")
+
+                // Admin
                 .requestMatchers("/api/admin/**").hasRole("ADMIN")
+
                 .anyRequest().authenticated()
             )
             .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
