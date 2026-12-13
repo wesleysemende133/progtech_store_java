@@ -58,11 +58,9 @@ public class ProductController {
             Principal principal
     ) {
         String email = principal.getName();
-
         User seller = userRepositoryPort.findUserByEmail(email)
                 .orElseThrow(() -> new RuntimeException("Vendedor não encontrado para o email: " + email));
 
-        // 1. Processa e guarda a imagem otimizada (se enviada)
         String imageUrl = null;
         if (image != null && !image.isEmpty()) {
             imageUrl = storagePort.storeProductImage(image);
@@ -70,7 +68,6 @@ public class ProductController {
 
         List<String> imageUrls = imageUrl != null ? List.of(imageUrl) : Collections.emptyList();
 
-        // 2. Instanciação ajustada aos parâmetros exigidos pelo CreateProductCommand
         CreateProductUseCase.CreateProductCommand enrichedCommand = new CreateProductUseCase.CreateProductCommand(
             seller.getId(),
             name,
@@ -103,7 +100,47 @@ public class ProductController {
         
         return ResponseEntity.ok(response);
     }
-    
+
+    // NOVO ENDPOINT: Atualizar Produto
+    @PutMapping("/{id}")
+    public ResponseEntity<Product> updateProduct(
+            @PathVariable Long id,
+            @RequestBody Product updatedProduct,
+            Principal principal
+    ) {
+        String email = principal.getName();
+        User seller = userRepositoryPort.findUserByEmail(email)
+                .orElseThrow(() -> new RuntimeException("Vendedor não encontrado."));
+
+        Product existingProduct = productService.findProductById(id)
+                .orElseThrow(() -> new RuntimeException("Produto não encontrado."));
+
+        // Verifica se o produto pertence ao vendedor autenticado
+        if (!existingProduct.getSellerId().equals(seller.getId())) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+        }
+
+        // Atualiza apenas os campos permitidos
+        Product productToSave = new Product(
+                existingProduct.getId(),
+                existingProduct.getSellerId(),
+                updatedProduct.getName() != null ? updatedProduct.getName() : existingProduct.getName(),
+                updatedProduct.getDescription() != null ? updatedProduct.getDescription() : existingProduct.getDescription(),
+                updatedProduct.getCategory() != null ? updatedProduct.getCategory() : existingProduct.getCategory(),
+                existingProduct.getImageUrls(),
+                existingProduct.getAvailableColors(),
+                updatedProduct.getPriceCents() > 0 ? updatedProduct.getPriceCents() : existingProduct.getPriceCents(),
+                existingProduct.getCurrency(),
+                updatedProduct.getStock() >= 0 ? updatedProduct.getStock() : existingProduct.getStock(),
+                updatedProduct.getLatitude() != null ? updatedProduct.getLatitude() : existingProduct.getLatitude(),
+                updatedProduct.getLongitude() != null ? updatedProduct.getLongitude() : existingProduct.getLongitude(),
+                existingProduct.getCreatedAt()
+        );
+
+        Product savedProduct = productService.saveProduct(productToSave);
+        return ResponseEntity.ok(savedProduct);
+    }
+
     @DeleteMapping("/{id}")
     public ResponseEntity<?> deleteProduct(
             @PathVariable Long id,
@@ -116,17 +153,12 @@ public class ProductController {
         Product product = productService.findProductById(id)
                 .orElseThrow(() -> new RuntimeException("Produto não encontrado."));
 
-        // Conversão segura para String para evitar falsos negativos por incompatibilidade numérica
         String productSellerId = String.valueOf(product.getSellerId());
         String currentUserId = String.valueOf(seller.getId());
 
-        System.out.println("A tentar apagar produto ID: " + id);
-        System.out.println("Dono do produto (Seller ID): " + productSellerId);
-        System.out.println("Utilizador logado (User ID): " + currentUserId);
-
         if (!productSellerId.equals(currentUserId)) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN)
-                    .body("Não tem permissão para eliminar este produto (Dono: " + productSellerId + ", Utilizador: " + currentUserId + ").");
+                    .body("Não tem permissão para eliminar este produto.");
         }
 
         deleteProductUseCase.deleteProduct(id);

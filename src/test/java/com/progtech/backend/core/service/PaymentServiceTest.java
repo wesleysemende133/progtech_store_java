@@ -25,6 +25,7 @@ class PaymentServiceTest {
     @Mock private PaymentRepositoryPort paymentRepository;
     @Mock private OrderRepositoryPort orderRepository;
     @Mock private PaymentGatewayPort gateway;
+    @Mock private DeliveryService deliveryService; // Novo Mock
 
     private PaymentService service;
 
@@ -32,7 +33,8 @@ class PaymentServiceTest {
     void setUp() {
         MockitoAnnotations.openMocks(this);
         when(gateway.supports("MPESA")).thenReturn(true);
-        service = new PaymentService(paymentRepository, orderRepository, List.of(gateway));
+        // Passar o deliveryService no construtor
+        service = new PaymentService(paymentRepository, orderRepository, List.of(gateway), deliveryService);
         when(paymentRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
     }
 
@@ -86,5 +88,7 @@ class PaymentServiceTest {
         assertEquals("PAID", o.getStatus());
         verify(orderRepository).save(o);
         verify(paymentRepository).save(p);
+        // Verifica se o DeliveryService foi chamado
+        verify(deliveryService).createDeliveryWithGeo(eq(10L), anyString(), any(), any(), any(), any(), anyString());
     }
 }

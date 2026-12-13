@@ -8,27 +8,25 @@ import com.progtech.backend.core.port.output.DeliveryStrategy;
 import com.progtech.backend.core.port.output.DistanceCalculator;
 import com.progtech.backend.core.port.output.OrderRepositoryPort;
 import com.progtech.backend.core.service.strategy.GeoDistanceDeliveryStrategy;
-import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.List;
 import java.util.stream.Collectors;
 
-@Service
 public class DeliveryService implements UpdateDeliveryStatusUseCase {
 
     private final DeliveryRepositoryPort deliveryRepository;
-    private final OrderRepositoryPort orderRepositoryPort;
+    private final OrderRepositoryPort orderRepository;
     private final DeliveryContextService deliveryContextService;
     private final DistanceCalculator distanceCalculator;
 
     public DeliveryService(DeliveryRepositoryPort deliveryRepository,
-                           OrderRepositoryPort orderRepositoryPort,
+                           OrderRepositoryPort orderRepository,
                            DeliveryContextService deliveryContextService,
                            DistanceCalculator distanceCalculator) {
         this.deliveryRepository = deliveryRepository;
-        this.orderRepositoryPort = orderRepositoryPort;
+        this.orderRepository = orderRepository;
         this.deliveryContextService = deliveryContextService;
         this.distanceCalculator = distanceCalculator;
     }
@@ -41,7 +39,6 @@ public class DeliveryService implements UpdateDeliveryStatusUseCase {
         DeliveryStrategy strategy = deliveryContextService.getStrategy(providerType);
 
         long shippingFeeCents;
-
         if (strategy instanceof GeoDistanceDeliveryStrategy geoStrategy &&
             pickupLat != null && pickupLon != null && deliveryLat != null && deliveryLon != null) {
             double distanceKm = distanceCalculator.calculateDistance(pickupLat, pickupLon, deliveryLat, deliveryLon);
@@ -51,15 +48,11 @@ public class DeliveryService implements UpdateDeliveryStatusUseCase {
         }
 
         Delivery delivery = new Delivery(
-                null,
-                orderId,
-                deliveryAddress,
-                pickupLat,
-                pickupLon,
-                deliveryLat,
-                deliveryLon,
+                null, orderId, deliveryAddress,
+                pickupLat, pickupLon,
+                deliveryLat, deliveryLon,
                 shippingFeeCents,
-                "AWAITING_COURIER",
+                Delivery.Status.AWAITING_COURIER,
                 Instant.now()
         );
 
@@ -67,20 +60,10 @@ public class DeliveryService implements UpdateDeliveryStatusUseCase {
         return deliveryRepository.save(delivery);
     }
 
-    // NOVO: Encontrar entregas num raio de X km
     public List<Delivery> findNearbyDeliveries(double lat, double lng, double radiusKm) {
-        return deliveryRepository.findAll().stream()
-                .filter(d -> "AWAITING_COURIER".equalsIgnoreCase(d.getStatus()))
-                .filter(d -> {
-                    if (d.getDeliveryLatitude() == null || d.getDeliveryLongitude() == null) {
-                        return false;
-                    }
-                    double distance = distanceCalculator.calculateDistance(
-                            lat, lng,
-                            d.getDeliveryLatitude(), d.getDeliveryLongitude()
-                    );
-                    return distance <= radiusKm;
-                })
+        return deliveryRepository.findByStatus(Delivery.Status.AWAITING_COURIER).stream()
+                .filter(d -> d.getDeliveryLatitude() != null && d.getDeliveryLongitude() != null)
+                .filter(d -> distanceCalculator.calculateDistance(lat, lng, d.getDeliveryLatitude(), d.getDeliveryLongitude()) <= radiusKm)
                 .collect(Collectors.toList());
     }
 
@@ -88,16 +71,31 @@ public class DeliveryService implements UpdateDeliveryStatusUseCase {
     @Transactional
     public void updateStatus(UpdateStatusCommand command) {
         Delivery delivery = deliveryRepository.findById(command.deliveryId())
-                .orElseThrow(() -> new IllegalArgumentException("Entrega não encontrada com ID: " + command.deliveryId()));
+                .orElseThrow(() -> new IllegalArgumentException(
+                        "Entrega não encontrada com ID: " + command.deliveryId()));
 
-        delivery.updateStatus(command.newStatus());
+        Delivery.Status newStatus = Delivery.Status.valueOf(command.newStatus());
+
+        // DISPATCHED → usa assignCourier(Long) quando courierId vier preenchido
+        if (newStatus == Delivery.Status.DISPATCHED) {
+            if (command.courierId() != null) {
+                delivery.assignCourier(command.courierId());
+            } else {
+                delivery.assignCourier(); // compatibilidade com chamadas antigas
+            }
+        } else {
+            // DELIVERED / CANCELLED → updateStatus (chama markAsDelivered / cancel)
+            delivery.updateStatus(newStatus);
+        }
+
         deliveryRepository.save(delivery);
 
-        if ("DELIVERED".equalsIgnoreCase(command.newStatus())) {
-            Order order = orderRepositoryPort.findById(delivery.getOrderId())
-                    .orElseThrow(() -> new RuntimeException("Encomenda não encontrada com o ID: " + delivery.getOrderId()));
+        if (newStatus == Delivery.Status.DELIVERED) {
+            Order order = orderRepository.findById(delivery.getOrderId())
+                    .orElseThrow(() -> new RuntimeException(
+                            "Encomenda não encontrada com ID: " + delivery.getOrderId()));
             order.markAsDelivered();
-            orderRepositoryPort.save(order);
+            orderRepository.save(order);
         }
     }
 }

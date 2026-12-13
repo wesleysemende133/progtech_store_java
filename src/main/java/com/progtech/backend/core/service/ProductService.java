@@ -22,9 +22,8 @@ public class ProductService implements CreateProductUseCase, DeleteProductUseCas
 
     @Override
     public Product create(CreateProductCommand command) {
-        // 1. Instancia a entidade de domínio com listas de imagens, cores e coordenadas
         Product product = new Product(
-            null, // ID gerado pela base de dados
+            null,
             command.sellerId(),
             command.name(),
             command.description(),
@@ -38,8 +37,6 @@ public class ProductService implements CreateProductUseCase, DeleteProductUseCas
             command.longitude(),
             Instant.now()
         );
-
-        // 2. Persiste utilizando a porta de saída
         return productRepository.save(product);
     }
 
@@ -55,13 +52,16 @@ public class ProductService implements CreateProductUseCase, DeleteProductUseCas
         return productRepository.findFiltered(name, category, minPriceCents, maxPriceCents);
     }
 
+    // MÉTODO ADICIONADO PARA O PUT DO CONTROLLER
+    public Product saveProduct(Product product) {
+        return productRepository.save(product);
+    }
+
     @Override
     public void deleteProduct(Long id) {
-        // 1. Procura o produto para garantir que existe e obter os caminhos das imagens
         Product product = productRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Produto não encontrado com o ID: " + id));
 
-        // 2. Remove os ficheiros físicos de todas as imagens guardadas localmente
         if (product.getImageUrls() != null) {
             for (String imageUrl : product.getImageUrls()) {
                 if (imageUrl != null && imageUrl.startsWith("/uploads/")) {
@@ -77,7 +77,6 @@ public class ProductService implements CreateProductUseCase, DeleteProductUseCas
             }
         }
 
-        // 3. Remove o produto da base de dados através da porta de saída
         productRepository.deleteById(id);
     }
 }

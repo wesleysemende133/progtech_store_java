@@ -5,7 +5,9 @@ import com.progtech.backend.core.domain.Delivery;
 import com.progtech.backend.core.port.output.DeliveryRepositoryPort;
 import org.springframework.stereotype.Component;
 
+import java.util.List;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 @Component
 public class DeliveryRepositoryAdapter implements DeliveryRepositoryPort {
@@ -18,9 +20,7 @@ public class DeliveryRepositoryAdapter implements DeliveryRepositoryPort {
 
     @Override
     public Delivery save(Delivery delivery) {
-        DeliveryJpaEntity entity = toJpaEntity(delivery);
-        DeliveryJpaEntity saved = repository.save(entity);
-        return toDomain(saved);
+        return toDomain(repository.save(toJpa(delivery)));
     }
 
     @Override
@@ -28,38 +28,49 @@ public class DeliveryRepositoryAdapter implements DeliveryRepositoryPort {
         return repository.findById(id).map(this::toDomain);
     }
 
-    private DeliveryJpaEntity toJpaEntity(Delivery delivery) {
-        return new DeliveryJpaEntity(
-                delivery.getId(),
-                delivery.getOrderId(),
-                delivery.getDeliveryAddress(),
-                delivery.getPickupLatitude(),   // Mapeia latitude de recolha para o JPA
-                delivery.getPickupLongitude(),  // Mapeia longitude de recolha para o JPA
-                delivery.getDeliveryLatitude(), // Mapeia latitude de entrega para o JPA
-                delivery.getDeliveryLongitude(),// Mapeia longitude de entrega para o JPA
-                delivery.getShippingFeeCents(),
-                delivery.getStatus(),
-                delivery.getCreatedAt()
-        );
-    }
-
-    private Delivery toDomain(DeliveryJpaEntity entity) {
-        return new Delivery(
-                entity.getId(),
-                entity.getOrderId(),
-                entity.getDeliveryAddress(),
-                entity.getPickupLatitude(),   // Recupera latitude de recolha do JPA
-                entity.getPickupLongitude(),  // Recupera longitude de recolha do JPA
-                entity.getDeliveryLatitude(), // Recupera latitude de entrega do JPA
-                entity.getDeliveryLongitude(),// Recupera longitude de entrega do JPA
-                entity.getShippingFeeCents(),
-                entity.getStatus(),
-                entity.getCreatedAt()
-        );
-    }
-
     @Override
     public Optional<Delivery> findByOrderId(Long orderId) {
         return repository.findByOrderId(orderId).map(this::toDomain);
+    }
+
+    @Override
+    public List<Delivery> findAll() {
+        return repository.findAll().stream().map(this::toDomain).collect(Collectors.toList());
+    }
+
+    @Override
+    public List<Delivery> findByStatus(Delivery.Status status) {
+        return repository.findByStatus(status.name()).stream().map(this::toDomain).collect(Collectors.toList());
+    }
+
+    @Override
+    public List<Delivery> findByCourierId(Long courierId) {
+        return repository.findByCourierId(courierId).stream().map(this::toDomain).collect(Collectors.toList());
+    }
+
+    @Override
+    public List<Delivery> findByCourierIdAndStatus(Long courierId, Delivery.Status status) {
+        return repository.findByCourierIdAndStatus(courierId, status.name()).stream()
+                .map(this::toDomain).collect(Collectors.toList());
+    }
+
+    private DeliveryJpaEntity toJpa(Delivery d) {
+        return new DeliveryJpaEntity(
+                d.getId(), d.getOrderId(), d.getCourierId(), d.getDeliveryAddress(),
+                d.getPickupLatitude(), d.getPickupLongitude(),
+                d.getDeliveryLatitude(), d.getDeliveryLongitude(),
+                d.getShippingFeeCents(), d.getCourierEarningsCents(),
+                d.getStatus().name(), d.getCreatedAt(), d.getDeliveredAt()
+        );
+    }
+
+    private Delivery toDomain(DeliveryJpaEntity e) {
+        return new Delivery(
+                e.getId(), e.getOrderId(), e.getCourierId(), e.getDeliveryAddress(),
+                e.getPickupLatitude(), e.getPickupLongitude(),
+                e.getDeliveryLatitude(), e.getDeliveryLongitude(),
+                e.getShippingFeeCents(), e.getCourierEarningsCents(),
+                Delivery.Status.valueOf(e.getStatus()), e.getCreatedAt(), e.getDeliveredAt()
+        );
     }
 }

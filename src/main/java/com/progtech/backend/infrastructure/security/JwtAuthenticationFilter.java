@@ -34,7 +34,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 String username = tokenProvider.getUsernameFromToken(token);
                 String role = tokenProvider.getRoleFromToken(token);
 
-                var authorities = List.of(new SimpleGrantedAuthority(role));
+                // ⚠️ CHAVE: prefixar ROLE_ para hasAnyRole()/hasRole() funcionar
+                var authorities = List.of(new SimpleGrantedAuthority("ROLE_" + role.toUpperCase()));
                 var authentication = new UsernamePasswordAuthenticationToken(username, null, authorities);
                 authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
 

@@ -3,6 +3,7 @@ package com.progtech.backend.adapter.config;
 import com.progtech.backend.core.port.output.OrderRepositoryPort;
 import com.progtech.backend.core.port.output.PaymentGatewayPort;
 import com.progtech.backend.core.port.output.PaymentRepositoryPort;
+import com.progtech.backend.core.service.DeliveryService;
 import com.progtech.backend.core.service.PaymentService;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -16,8 +17,9 @@ public class PaymentConfig {
     public PaymentService paymentService(
             PaymentRepositoryPort paymentRepository,
             OrderRepositoryPort orderRepository,
-            List<PaymentGatewayPort> paymentGateways
+            List<PaymentGatewayPort> paymentGateways,
+            DeliveryService deliveryService
     ) {
-        return new PaymentService(paymentRepository, orderRepository, paymentGateways);
+        return new PaymentService(paymentRepository, orderRepository, paymentGateways, deliveryService);
     }
 }

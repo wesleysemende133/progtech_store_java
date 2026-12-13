@@ -47,10 +47,17 @@ public class Order {
     }
 
     public void markAsDelivered() {
-        if (!"OUT_FOR_DELIVERY".equalsIgnoreCase(this.status)) {
-            throw new DomainException("A encomenda precisa estar em rota de entrega para ser concluída.");
+        if (!"OUT_FOR_DELIVERY".equalsIgnoreCase(this.status) && !"PAID".equalsIgnoreCase(this.status)) {
+            throw new DomainException("A encomenda precisa estar em rota ou paga para ser marcada como entregue.");
         }
         this.status = "DELIVERED";
+    }
+
+    public void confirmReceipt() {
+        if (!"DELIVERED".equalsIgnoreCase(this.status)) {
+            throw new DomainException("A encomenda precisa estar entregue para ser confirmada.");
+        }
+        this.status = "CONFIRMED";
     }
 
     public void cancel() {

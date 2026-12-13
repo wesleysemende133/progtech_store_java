@@ -1,13 +1,18 @@
 package com.progtech.backend.adapter.input.rest;
 
 import com.progtech.backend.core.domain.Delivery;
+import com.progtech.backend.core.domain.User;
 import com.progtech.backend.core.port.input.UpdateDeliveryStatusUseCase;
 import com.progtech.backend.core.port.output.DeliveryRepositoryPort;
+import com.progtech.backend.core.port.output.UserRepositoryPort;
 import com.progtech.backend.core.service.DeliveryService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -18,137 +23,146 @@ public class DeliveryController {
     private final UpdateDeliveryStatusUseCase updateDeliveryStatusUseCase;
     private final DeliveryService deliveryService;
     private final DeliveryRepositoryPort deliveryRepository;
+    private final UserRepositoryPort userRepositoryPort;
 
     public DeliveryController(UpdateDeliveryStatusUseCase updateDeliveryStatusUseCase,
                               DeliveryService deliveryService,
-                              DeliveryRepositoryPort deliveryRepository) {
+                              DeliveryRepositoryPort deliveryRepository,
+                              UserRepositoryPort userRepositoryPort) {
         this.updateDeliveryStatusUseCase = updateDeliveryStatusUseCase;
         this.deliveryService = deliveryService;
         this.deliveryRepository = deliveryRepository;
+        this.userRepositoryPort = userRepositoryPort;
     }
 
-    // 1. Entregas disponíveis (filtradas por raio de 10 km)
     @GetMapping("/available")
     @PreAuthorize("hasAnyRole('DELIVERY', 'ADMIN')")
     public ResponseEntity<List<DeliveryResponseDTO>> listAvailable(
             @RequestParam(required = false) Double lat,
             @RequestParam(required = false) Double lng,
             @RequestParam(defaultValue = "10") Double radiusKm) {
-
         List<Delivery> deliveries;
         if (lat != null && lng != null) {
             deliveries = deliveryService.findNearbyDeliveries(lat, lng, radiusKm);
         } else {
-            deliveries = deliveryRepository.findAll();
+            deliveries = deliveryRepository.findByStatus(Delivery.Status.AWAITING_COURIER);
         }
-
-        return ResponseEntity.ok(deliveries.stream()
-                .map(DeliveryResponseDTO::fromDomain)
-                .collect(Collectors.toList()));
+        return ResponseEntity.ok(deliveries.stream().map(DeliveryResponseDTO::fromDomain).collect(Collectors.toList()));
     }
 
-    // 2. Minhas rotas (DISPATCHED)
     @GetMapping("/my-routes")
     @PreAuthorize("hasAnyRole('DELIVERY', 'ADMIN')")
-    public ResponseEntity<List<DeliveryResponseDTO>> listMyRoutes() {
-        List<Delivery> deliveries = deliveryRepository.findAll().stream()
-                .filter(d -> "DISPATCHED".equalsIgnoreCase(d.getStatus()))
-                .collect(Collectors.toList());
-        return ResponseEntity.ok(deliveries.stream()
-                .map(DeliveryResponseDTO::fromDomain)
-                .collect(Collectors.toList()));
+    public ResponseEntity<List<DeliveryResponseDTO>> listMyRoutes(Authentication auth) {
+        User courier = userRepositoryPort.findUserByEmail(auth.getName())
+                .orElseThrow(() -> new RuntimeException("Estafeta não encontrado"));
+        return ResponseEntity.ok(
+                deliveryRepository.findByCourierIdAndStatus(courier.getId(), Delivery.Status.DISPATCHED)
+                        .stream().map(DeliveryResponseDTO::fromDomain).collect(Collectors.toList()));
     }
 
-    // 3. Histórico (DELIVERED / CANCELLED)
     @GetMapping("/history")
     @PreAuthorize("hasAnyRole('DELIVERY', 'ADMIN')")
-    public ResponseEntity<List<DeliveryResponseDTO>> listHistory() {
-        List<Delivery> deliveries = deliveryRepository.findAll().stream()
-                .filter(d -> "DELIVERED".equalsIgnoreCase(d.getStatus())
-                        || "CANCELLED".equalsIgnoreCase(d.getStatus()))
+    public ResponseEntity<List<DeliveryResponseDTO>> listHistory(Authentication auth) {
+        User courier = userRepositoryPort.findUserByEmail(auth.getName())
+                .orElseThrow(() -> new RuntimeException("Estafeta não encontrado"));
+        List<Delivery> history = deliveryRepository.findByCourierId(courier.getId()).stream()
+                .filter(d -> d.getStatus() == Delivery.Status.DELIVERED
+                        || d.getStatus() == Delivery.Status.CANCELLED)
                 .collect(Collectors.toList());
-        return ResponseEntity.ok(deliveries.stream()
-                .map(DeliveryResponseDTO::fromDomain)
-                .collect(Collectors.toList()));
+        return ResponseEntity.ok(history.stream().map(DeliveryResponseDTO::fromDomain).collect(Collectors.toList()));
     }
 
-    // 4. Aceitar entrega (AWAITING_COURIER → DISPATCHED)
+    /**
+     * Métricas de ganhos do estafeta (SÓ Delivery — nada de sales).
+     */
+    @GetMapping("/metrics")
+    @PreAuthorize("hasAnyRole('DELIVERY', 'ADMIN')")
+    public ResponseEntity<DeliveryMetricsDTO> getMetrics(Authentication auth) {
+        User courier = userRepositoryPort.findUserByEmail(auth.getName())
+                .orElseThrow(() -> new RuntimeException("Estafeta não encontrado"));
+
+        List<Delivery> mine = deliveryRepository.findByCourierId(courier.getId());
+
+        long totalEarnedCents = mine.stream()
+                .filter(d -> d.getStatus() == Delivery.Status.DELIVERED)
+                .mapToLong(Delivery::getCourierEarningsCents)
+                .sum();
+
+        LocalDate today = LocalDate.now();
+        long todayEarnedCents = mine.stream()
+                .filter(d -> d.getStatus() == Delivery.Status.DELIVERED
+                        && d.getDeliveredAt() != null
+                        && d.getDeliveredAt().atZone(ZoneId.systemDefault()).toLocalDate().equals(today))
+                .mapToLong(Delivery::getCourierEarningsCents)
+                .sum();
+
+        long pendingCents = mine.stream()
+                .filter(d -> d.getStatus() == Delivery.Status.DISPATCHED)
+                .mapToLong(Delivery::getCourierEarningsCents)
+                .sum();
+
+        long completedCount = mine.stream()
+                .filter(d -> d.getStatus() == Delivery.Status.DELIVERED)
+                .count();
+
+        return ResponseEntity.ok(new DeliveryMetricsDTO(
+                totalEarnedCents, todayEarnedCents, pendingCents, completedCount));
+    }
+
     @PatchMapping("/{id}/assign")
     @PreAuthorize("hasAnyRole('DELIVERY', 'ADMIN')")
-    public ResponseEntity<Void> assignCourier(@PathVariable Long id) {
-        var command = new UpdateDeliveryStatusUseCase.UpdateStatusCommand(id, "DISPATCHED");
-        updateDeliveryStatusUseCase.updateStatus(command);
+    public ResponseEntity<Void> assignCourier(@PathVariable Long id, Authentication auth) {
+        User courier = userRepositoryPort.findUserByEmail(auth.getName())
+                .orElseThrow(() -> new RuntimeException("Estafeta não encontrado"));
+        updateDeliveryStatusUseCase.updateStatus(
+                new UpdateDeliveryStatusUseCase.UpdateStatusCommand(id, "DISPATCHED", courier.getId()));
         return ResponseEntity.ok().build();
     }
 
-    // 5. Concluir entrega (DISPATCHED → DELIVERED)
     @PatchMapping("/{id}/complete")
     @PreAuthorize("hasAnyRole('DELIVERY', 'ADMIN')")
     public ResponseEntity<Void> completeDelivery(@PathVariable Long id) {
-        var command = new UpdateDeliveryStatusUseCase.UpdateStatusCommand(id, "DELIVERED");
-        updateDeliveryStatusUseCase.updateStatus(command);
+        updateDeliveryStatusUseCase.updateStatus(
+                new UpdateDeliveryStatusUseCase.UpdateStatusCommand(id, "DELIVERED"));
         return ResponseEntity.ok().build();
     }
 
-    // 6. Endpoint genérico (mantido para compatibilidade)
-    @GetMapping
-    @PreAuthorize("hasAnyRole('DELIVERY', 'ADMIN')")
-    public ResponseEntity<List<DeliveryResponseDTO>> listDeliveries(
-            @RequestParam(required = false) Double lat,
-            @RequestParam(required = false) Double lng,
-            @RequestParam(defaultValue = "10") Double radiusKm) {
-
-        List<Delivery> deliveries;
-        if (lat != null && lng != null) {
-            deliveries = deliveryService.findNearbyDeliveries(lat, lng, radiusKm);
-        } else {
-            deliveries = deliveryRepository.findAll();
-        }
-
-        return ResponseEntity.ok(deliveries.stream()
-                .map(DeliveryResponseDTO::fromDomain)
-                .collect(Collectors.toList()));
-    }
-
-    // 7. Endpoint legado de atualização de status
     @PatchMapping("/{id}/status")
     @PreAuthorize("hasAnyRole('DELIVERY', 'ADMIN', 'SELLER')")
-    public ResponseEntity<Void> updateStatus(
-            @PathVariable Long id,
-            @RequestBody StatusUpdateRequest request) {
-
-        var command = new UpdateDeliveryStatusUseCase.UpdateStatusCommand(id, request.status());
-        updateDeliveryStatusUseCase.updateStatus(command);
+    public ResponseEntity<Void> updateStatus(@PathVariable Long id, @RequestBody StatusUpdateRequest request) {
+        updateDeliveryStatusUseCase.updateStatus(
+                new UpdateDeliveryStatusUseCase.UpdateStatusCommand(id, request.status()));
         return ResponseEntity.ok().build();
     }
+
+    // --- DTOs ---
 
     public record StatusUpdateRequest(String status) {}
 
     public record DeliveryResponseDTO(
-            Long id,
-            Long orderId,
-            String deliveryAddress,
-            Double pickupLatitude,
-            Double pickupLongitude,
-            Double deliveryLatitude,
-            Double deliveryLongitude,
-            long shippingFeeCents,
-            String status,
-            String createdAt
+            Long id, Long orderId, Long courierId, String deliveryAddress,
+            Double pickupLatitude, Double pickupLongitude,
+            Double deliveryLatitude, Double deliveryLongitude,
+            long shippingFeeCents, long courierEarningsCents,
+            String status, String createdAt, String deliveredAt
     ) {
-        public static DeliveryResponseDTO fromDomain(Delivery delivery) {
+        public static DeliveryResponseDTO fromDomain(Delivery d) {
             return new DeliveryResponseDTO(
-                    delivery.getId(),
-                    delivery.getOrderId(),
-                    delivery.getDeliveryAddress(),
-                    delivery.getPickupLatitude(),
-                    delivery.getPickupLongitude(),
-                    delivery.getDeliveryLatitude(),
-                    delivery.getDeliveryLongitude(),
-                    delivery.getShippingFeeCents(),
-                    delivery.getStatus(),
-                    delivery.getCreatedAt().toString()
+                    d.getId(), d.getOrderId(), d.getCourierId(), d.getDeliveryAddress(),
+                    d.getPickupLatitude(), d.getPickupLongitude(),
+                    d.getDeliveryLatitude(), d.getDeliveryLongitude(),
+                    d.getShippingFeeCents(), d.getCourierEarningsCents(),
+                    d.getStatus().name(),
+                    d.getCreatedAt() != null ? d.getCreatedAt().toString() : null,
+                    d.getDeliveredAt() != null ? d.getDeliveredAt().toString() : null
             );
         }
     }
+
+    public record DeliveryMetricsDTO(
+            long totalEarnedCents,
+            long todayEarnedCents,
+            long pendingCents,
+            long completedCount
+    ) {}
 }

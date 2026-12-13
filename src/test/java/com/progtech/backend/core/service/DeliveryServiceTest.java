@@ -50,7 +50,9 @@ class DeliveryServiceTest {
         service = new DeliveryService(deliveryRepository, orderRepository, contextService, distanceCalculator);
     }
 
-    // --- TESTES DE createDeliveryWithGeo ---
+    // ---------------------------------------------------------------------
+    // createDeliveryWithGeo
+    // ---------------------------------------------------------------------
 
     @Test
     void createDeliveryWithGeo_usesDistanceCalculatorWhenCoordinatesArePresent() {
@@ -83,7 +85,9 @@ class DeliveryServiceTest {
         verifyNoInteractions(distanceCalculator, orderRepository);
     }
 
-    // --- TESTES DE findNearbyDeliveries ---
+    // ---------------------------------------------------------------------
+    // findNearbyDeliveries
+    // ---------------------------------------------------------------------
 
     @Test
     void findNearbyDeliveries_filtersByRadius() {
@@ -107,10 +111,12 @@ class DeliveryServiceTest {
         assertEquals(1L, result.get(0).getId());
     }
 
-    // --- TESTES DE updateStatus ---
+    // ---------------------------------------------------------------------
+    // updateStatus — DISPATCHED sem courierId (compatibilidade)
+    // ---------------------------------------------------------------------
 
     @Test
-    void updateStatus_dispatched_changesDeliveryStatus() {
+    void updateStatus_dispatched_withoutCourierId_changesDeliveryStatus() {
         Delivery delivery = new Delivery(
                 1L, 10L, "Maputo", null, null, -25.95, 32.58,
                 10000L, Delivery.Status.AWAITING_COURIER, Instant.now()
@@ -118,15 +124,42 @@ class DeliveryServiceTest {
         when(deliveryRepository.findById(1L)).thenReturn(Optional.of(delivery));
         when(deliveryRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
+        // Construtor de 2 args → courierId = null → assignCourier() sem id
         service.updateStatus(new UpdateDeliveryStatusUseCase.UpdateStatusCommand(1L, "DISPATCHED"));
 
         assertEquals(Delivery.Status.DISPATCHED, delivery.getStatus());
+        assertNull(delivery.getCourierId());
         verify(deliveryRepository).save(delivery);
         verifyNoInteractions(orderRepository);
     }
 
+    // ---------------------------------------------------------------------
+    // updateStatus — DISPATCHED com courierId (novo)
+    // ---------------------------------------------------------------------
+
     @Test
-    void updateStatus_delivered_updatesOrderAsWell() {
+    void updateStatus_dispatched_withCourierId_assignsCourier() {
+        Delivery delivery = new Delivery(
+                1L, 10L, "Maputo", null, null, -25.95, 32.58,
+                10000L, Delivery.Status.AWAITING_COURIER, Instant.now()
+        );
+        when(deliveryRepository.findById(1L)).thenReturn(Optional.of(delivery));
+        when(deliveryRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        service.updateStatus(new UpdateDeliveryStatusUseCase.UpdateStatusCommand(1L, "DISPATCHED", 42L));
+
+        assertEquals(Delivery.Status.DISPATCHED, delivery.getStatus());
+        assertEquals(42L, delivery.getCourierId());
+        verify(deliveryRepository).save(delivery);
+        verifyNoInteractions(orderRepository);
+    }
+
+    // ---------------------------------------------------------------------
+    // updateStatus — DELIVERED atualiza Order + define deliveredAt
+    // ---------------------------------------------------------------------
+
+    @Test
+    void updateStatus_delivered_updatesOrderAndSetsDeliveredAt() {
         Delivery delivery = new Delivery(
                 1L, 10L, "Maputo", null, null, -25.95, 32.58,
                 10000L, Delivery.Status.DISPATCHED, Instant.now()
@@ -144,10 +177,15 @@ class DeliveryServiceTest {
         service.updateStatus(new UpdateDeliveryStatusUseCase.UpdateStatusCommand(1L, "DELIVERED"));
 
         assertEquals(Delivery.Status.DELIVERED, delivery.getStatus());
+        assertNotNull(delivery.getDeliveredAt(), "deliveredAt deve ser definido em markAsDelivered");
         assertEquals("DELIVERED", order.getStatus());
         verify(deliveryRepository).save(delivery);
         verify(orderRepository).save(order);
     }
+
+    // ---------------------------------------------------------------------
+    // updateStatus — ID inexistente
+    // ---------------------------------------------------------------------
 
     @Test
     void updateStatus_throwsWhenDeliveryNotFound() {

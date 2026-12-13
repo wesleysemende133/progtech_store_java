@@ -1,64 +1,58 @@
 package com.progtech.backend.core.service;
 
-import com.progtech.backend.core.port.input.CalculateDeliveryFeeUseCase.FeeEstimateCommand;
-import com.progtech.backend.core.port.input.CalculateDeliveryFeeUseCase.FeeEstimateResult;
+import com.progtech.backend.core.port.input.CalculateDeliveryFeeUseCase;
+import com.progtech.backend.core.port.output.DistanceCalculator;
 import com.progtech.backend.core.service.strategy.GeoDistanceDeliveryStrategy;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mock;
+import org.mockito.MockitoAnnotations;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
 
 class DeliveryFeeServiceTest {
 
-    private DeliveryFeeService deliveryFeeService;
+    @Mock
+    private DistanceCalculator distanceCalculator;
+
     private GeoDistanceDeliveryStrategy geoStrategy;
+    private DeliveryFeeService service;
 
     @BeforeEach
     void setUp() {
+        MockitoAnnotations.openMocks(this);
         geoStrategy = new GeoDistanceDeliveryStrategy();
-        deliveryFeeService = new DeliveryFeeService(geoStrategy);
+        service = new DeliveryFeeService(geoStrategy, distanceCalculator);
     }
 
     @Test
-    void shouldCalculateFeeAndDistanceUsingCoordinates() {
-        // Arrange: Coordenadas em Maputo (ex: Baixa até Polana)
-        double pickupLat = -25.9692;
-        double pickupLon = 32.5732;
-        double deliveryLat = -25.9553;
-        double deliveryLon = 32.5892;
+    void shouldCalculateFeeWithCoordinatesUsingDistanceCalculator() {
+        when(distanceCalculator.calculateDistance(anyDouble(), anyDouble(), anyDouble(), anyDouble()))
+                .thenReturn(10.0);
 
-        FeeEstimateCommand command = new FeeEstimateCommand(
-                pickupLat, pickupLon,
-                deliveryLat, deliveryLon,
-                null
+        var command = new CalculateDeliveryFeeUseCase.FeeEstimateCommand(
+                -25.9692, 32.5732, -25.9553, 32.5892, null
         );
+        var result = service.calculateFee(command);
 
-        // Act
-        FeeEstimateResult result = deliveryFeeService.calculateFee(command);
-
-        // Assert
-        assertNotNull(result);
-        assertEquals("MZN", result.currency());
-        assertTrue(result.feeCents() >= 10000L, "A taxa deve ser no mínimo a base de 100.00 MZN");
-        assertTrue(result.distanceKm() > 0.0, "A distância calculada deve ser maior que zero");
+        // BASE_FEE=10000, PRICE_PER_KM=500 -> 10000 + 10*500 = 15000
+        assertEquals(15000L, result.feeCents());
+        assertEquals(10.0, result.distanceKm(), 0.001);
+        verify(distanceCalculator).calculateDistance(-25.9692, 32.5732, -25.9553, 32.5892);
     }
 
     @Test
-    void shouldFallbackToBasePathWhenCoordinatesAreMissing() {
-        // Arrange: Sem coordenadas, apenas morada textual
-        FeeEstimateCommand command = new FeeEstimateCommand(
-                null, null,
-                null, null,
-                "Av. Julius Nyerere, Maputo"
+    void shouldFallbackToAddressWhenCoordinatesAreMissing() {
+        var command = new CalculateDeliveryFeeUseCase.FeeEstimateCommand(
+                null, null, null, null, "Av. Julius Nyerere"
         );
+        var result = service.calculateFee(command);
 
-        // Act
-        FeeEstimateResult result = deliveryFeeService.calculateFee(command);
-
-        // Assert
-        assertNotNull(result);
-        assertEquals("MZN", result.currency());
-        assertEquals(10000L, result.feeCents(), "Deve retornar a taxa base fixa de fallback");
-        assertEquals(0.0, result.distanceKm(), "A distância deve ser 0 quando calculado por fallback textual");
+        // Fallback: BASE_FEE = 10000
+        assertEquals(10000L, result.feeCents());
+        assertEquals(0.0, result.distanceKm(), 0.001);
+        verifyNoInteractions(distanceCalculator);
     }
 }

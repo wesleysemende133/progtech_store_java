@@ -45,7 +45,7 @@ public class CheckoutService implements CompleteOrderCheckoutUseCase {
                 command.deliveryAddress(),
                 command.deliveryLatitude(),
                 command.deliveryLongitude(),
-                command.provider(),
+                "STORE_INTERNAL",
                 orderItemCommands
         );
 
