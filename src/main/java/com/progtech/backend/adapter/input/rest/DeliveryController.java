@@ -1,9 +1,11 @@
 package com.progtech.backend.adapter.input.rest;
 
 import com.progtech.backend.core.domain.Delivery;
+import com.progtech.backend.core.domain.Order;
 import com.progtech.backend.core.domain.User;
 import com.progtech.backend.core.port.input.UpdateDeliveryStatusUseCase;
 import com.progtech.backend.core.port.output.DeliveryRepositoryPort;
+import com.progtech.backend.core.port.output.OrderRepositoryPort;
 import com.progtech.backend.core.port.output.UserRepositoryPort;
 import com.progtech.backend.core.service.DeliveryService;
 import org.springframework.http.ResponseEntity;
@@ -23,15 +25,18 @@ public class DeliveryController {
     private final UpdateDeliveryStatusUseCase updateDeliveryStatusUseCase;
     private final DeliveryService deliveryService;
     private final DeliveryRepositoryPort deliveryRepository;
+    private final OrderRepositoryPort orderRepositoryPort;
     private final UserRepositoryPort userRepositoryPort;
 
     public DeliveryController(UpdateDeliveryStatusUseCase updateDeliveryStatusUseCase,
                               DeliveryService deliveryService,
                               DeliveryRepositoryPort deliveryRepository,
+                              OrderRepositoryPort orderRepositoryPort,
                               UserRepositoryPort userRepositoryPort) {
         this.updateDeliveryStatusUseCase = updateDeliveryStatusUseCase;
         this.deliveryService = deliveryService;
         this.deliveryRepository = deliveryRepository;
+        this.orderRepositoryPort = orderRepositoryPort;
         this.userRepositoryPort = userRepositoryPort;
     }
 
@@ -55,9 +60,10 @@ public class DeliveryController {
     public ResponseEntity<List<DeliveryResponseDTO>> listMyRoutes(Authentication auth) {
         User courier = userRepositoryPort.findUserByEmail(auth.getName())
                 .orElseThrow(() -> new RuntimeException("Estafeta não encontrado"));
-        return ResponseEntity.ok(
-                deliveryRepository.findByCourierIdAndStatus(courier.getId(), Delivery.Status.DISPATCHED)
-                        .stream().map(DeliveryResponseDTO::fromDomain).collect(Collectors.toList()));
+        List<Delivery> active = deliveryRepository.findByCourierId(courier.getId()).stream()
+                .filter(d -> d.getStatus() == Delivery.Status.DISPATCHED)
+                .collect(Collectors.toList());
+        return ResponseEntity.ok(active.stream().map(DeliveryResponseDTO::fromDomain).collect(Collectors.toList()));
     }
 
     @GetMapping("/history")
@@ -73,7 +79,7 @@ public class DeliveryController {
     }
 
     /**
-     * Métricas de ganhos do estafeta (SÓ Delivery — nada de sales).
+     * Métricas de ganhos do estafeta (SÓ Delivery e apenas após confirmação da encomenda pelo utilizador).
      */
     @GetMapping("/metrics")
     @PreAuthorize("hasAnyRole('DELIVERY', 'ADMIN')")
@@ -83,27 +89,28 @@ public class DeliveryController {
 
         List<Delivery> mine = deliveryRepository.findByCourierId(courier.getId());
 
-        long totalEarnedCents = mine.stream()
-                .filter(d -> d.getStatus() == Delivery.Status.DELIVERED)
+        List<Delivery> confirmedDeliveries = mine.stream()
+                .filter(d -> d.getStatus() == Delivery.Status.DELIVERED && isOrderConfirmed(d))
+                .collect(Collectors.toList());
+
+        long totalEarnedCents = confirmedDeliveries.stream()
                 .mapToLong(Delivery::getCourierEarningsCents)
                 .sum();
 
         LocalDate today = LocalDate.now();
-        long todayEarnedCents = mine.stream()
-                .filter(d -> d.getStatus() == Delivery.Status.DELIVERED
-                        && d.getDeliveredAt() != null
+        long todayEarnedCents = confirmedDeliveries.stream()
+                .filter(d -> d.getDeliveredAt() != null
                         && d.getDeliveredAt().atZone(ZoneId.systemDefault()).toLocalDate().equals(today))
                 .mapToLong(Delivery::getCourierEarningsCents)
                 .sum();
 
         long pendingCents = mine.stream()
-                .filter(d -> d.getStatus() == Delivery.Status.DISPATCHED)
+                .filter(d -> d.getStatus() == Delivery.Status.DISPATCHED
+                        || (d.getStatus() == Delivery.Status.DELIVERED && !isOrderConfirmed(d)))
                 .mapToLong(Delivery::getCourierEarningsCents)
                 .sum();
 
-        long completedCount = mine.stream()
-                .filter(d -> d.getStatus() == Delivery.Status.DELIVERED)
-                .count();
+        long completedCount = confirmedDeliveries.size();
 
         return ResponseEntity.ok(new DeliveryMetricsDTO(
                 totalEarnedCents, todayEarnedCents, pendingCents, completedCount));
@@ -117,18 +124,21 @@ public class DeliveryController {
 
         List<Delivery> mine = deliveryRepository.findByCourierId(courier.getId());
 
-        long availableCents = mine.stream()
-                .filter(d -> d.getStatus() == Delivery.Status.DELIVERED)
+        List<Delivery> confirmedDeliveries = mine.stream()
+                .filter(d -> d.getStatus() == Delivery.Status.DELIVERED && isOrderConfirmed(d))
+                .collect(Collectors.toList());
+
+        long availableCents = confirmedDeliveries.stream()
                 .mapToLong(Delivery::getCourierEarningsCents)
                 .sum();
 
         long pendingCents = mine.stream()
-                .filter(d -> d.getStatus() == Delivery.Status.DISPATCHED)
+                .filter(d -> d.getStatus() == Delivery.Status.DISPATCHED
+                        || (d.getStatus() == Delivery.Status.DELIVERED && !isOrderConfirmed(d)))
                 .mapToLong(Delivery::getCourierEarningsCents)
                 .sum();
 
-        List<DeliveryTransactionDTO> transactions = mine.stream()
-                .filter(d -> d.getStatus() == Delivery.Status.DELIVERED)
+        List<DeliveryTransactionDTO> transactions = confirmedDeliveries.stream()
                 .sorted((a, b) -> {
                     if (a.getDeliveredAt() == null) return 1;
                     if (b.getDeliveredAt() == null) return -1;
@@ -143,6 +153,14 @@ public class DeliveryController {
                 availableCents + pendingCents,
                 transactions
         ));
+    }
+
+    private boolean isOrderConfirmed(Delivery delivery) {
+        if (delivery.getOrderId() == null) return false;
+        return orderRepositoryPort.findById(delivery.getOrderId())
+                .map(Order::getStatus)
+                .map(status -> "CONFIRMED".equalsIgnoreCase(status))
+                .orElse(false);
     }
 
     @PatchMapping("/{id}/assign")

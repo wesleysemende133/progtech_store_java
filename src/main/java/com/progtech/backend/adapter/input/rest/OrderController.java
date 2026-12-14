@@ -11,6 +11,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -114,7 +115,8 @@ public class OrderController {
             String status,
             String deliveryAddress,
             long totalAmountCents,
-            String currency
+            String currency,
+            OffsetDateTime createdAt
     ) {
         public static OrderResponseDTO fromDomain(Order order) {
             return new OrderResponseDTO(
@@ -123,7 +125,8 @@ public class OrderController {
                     order.getStatus(),
                     order.getDeliveryAddress(),
                     order.getTotalAmountCents(),
-                    order.getCurrency()
+                    order.getCurrency(),
+                    order.getCreatedAt()
             );
         }
     }
