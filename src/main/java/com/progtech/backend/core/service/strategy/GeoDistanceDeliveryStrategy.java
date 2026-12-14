@@ -1,8 +1,10 @@
 package com.progtech.backend.core.service.strategy;
 
 import com.progtech.backend.core.port.output.DeliveryStrategy;
+import org.springframework.context.annotation.Primary;
 import org.springframework.stereotype.Component;
 
+@Primary
 @Component("geoDistanceDelivery")
 public class GeoDistanceDeliveryStrategy implements DeliveryStrategy {
 

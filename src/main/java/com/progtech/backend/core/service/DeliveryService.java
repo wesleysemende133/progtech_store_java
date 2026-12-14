@@ -40,7 +40,7 @@ public class DeliveryService implements UpdateDeliveryStatusUseCase {
 
         long shippingFeeCents;
         if (strategy instanceof GeoDistanceDeliveryStrategy geoStrategy &&
-            pickupLat != null && pickupLon != null && deliveryLat != null && deliveryLon != null) {
+                hasCoordinates(pickupLat, pickupLon, deliveryLat, deliveryLon)) {
             double distanceKm = distanceCalculator.calculateDistance(pickupLat, pickupLon, deliveryLat, deliveryLon);
             shippingFeeCents = geoStrategy.calculateFeeWithDistance(distanceKm);
         } else {
@@ -60,6 +60,12 @@ public class DeliveryService implements UpdateDeliveryStatusUseCase {
         return deliveryRepository.save(delivery);
     }
 
+    private boolean hasCoordinates(Double pickupLat, Double pickupLon,
+                                   Double deliveryLat, Double deliveryLon) {
+        return pickupLat != null && pickupLon != null
+                && deliveryLat != null && deliveryLon != null;
+    }
+
     public List<Delivery> findNearbyDeliveries(double lat, double lng, double radiusKm) {
         return deliveryRepository.findByStatus(Delivery.Status.AWAITING_COURIER).stream()
                 .filter(d -> d.getDeliveryLatitude() != null && d.getDeliveryLongitude() != null)
@@ -76,15 +82,13 @@ public class DeliveryService implements UpdateDeliveryStatusUseCase {
 
         Delivery.Status newStatus = Delivery.Status.valueOf(command.newStatus());
 
-        // DISPATCHED → usa assignCourier(Long) quando courierId vier preenchido
         if (newStatus == Delivery.Status.DISPATCHED) {
             if (command.courierId() != null) {
                 delivery.assignCourier(command.courierId());
             } else {
-                delivery.assignCourier(); // compatibilidade com chamadas antigas
+                delivery.assignCourier();
             }
         } else {
-            // DELIVERED / CANCELLED → updateStatus (chama markAsDelivered / cancel)
             delivery.updateStatus(newStatus);
         }
 

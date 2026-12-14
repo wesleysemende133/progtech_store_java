@@ -6,8 +6,10 @@ import com.progtech.backend.core.domain.Product;
 import com.progtech.backend.core.port.input.CreateOrderUseCase;
 import com.progtech.backend.core.port.output.DeliveryStrategy;
 import com.progtech.backend.core.port.output.DeliveryStrategyResolver;
+import com.progtech.backend.core.port.output.DistanceCalculator;
 import com.progtech.backend.core.port.output.OrderRepositoryPort;
 import com.progtech.backend.core.port.output.ProductRepositoryPort;
+import com.progtech.backend.core.service.strategy.GeoDistanceDeliveryStrategy;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
@@ -26,6 +28,8 @@ class OrderServiceTest {
     @Mock private OrderRepositoryPort orderRepository;
     @Mock private ProductRepositoryPort productRepository;
     @Mock private DeliveryStrategyResolver deliveryStrategyResolver;
+    @Mock private DistanceCalculator distanceCalculator;
+    @Mock private GeoDistanceDeliveryStrategy geoDistanceDeliveryStrategy;
     @Mock private DeliveryStrategy deliveryStrategy;
 
     private OrderService service;
@@ -33,7 +37,13 @@ class OrderServiceTest {
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        service = new OrderService(orderRepository, productRepository, deliveryStrategyResolver);
+        service = new OrderService(
+                orderRepository,
+                productRepository,
+                deliveryStrategyResolver,
+                distanceCalculator,
+                geoDistanceDeliveryStrategy
+        );
         when(deliveryStrategyResolver.getStrategy(anyString())).thenReturn(deliveryStrategy);
         when(deliveryStrategy.calculateFee(anyString())).thenReturn(500L);
         when(orderRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));

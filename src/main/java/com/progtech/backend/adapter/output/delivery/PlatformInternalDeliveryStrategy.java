@@ -1,10 +1,12 @@
 package com.progtech.backend.adapter.output.delivery;
 
-import com.progtech.backend.core.port.output.DeliveryStrategy;
+import com.progtech.backend.core.service.strategy.GeoDistanceDeliveryStrategy;
 import org.springframework.stereotype.Component;
 
 @Component("platformInternalDelivery")
-public class PlatformInternalDeliveryStrategy implements DeliveryStrategy {
+public class PlatformInternalDeliveryStrategy extends GeoDistanceDeliveryStrategy {
+
+    private static final long STANDARD_FEE_CENTS = 15000L; // 150,00 MT (quando não há distância/coordenadas)
 
     @Override
     public String getProviderName() {
@@ -13,8 +15,7 @@ public class PlatformInternalDeliveryStrategy implements DeliveryStrategy {
 
     @Override
     public long calculateFee(String destinationAddress) {
-        // Taxa padrão gerida pela ProgTech Store (ex: Maputo/Matola)
-        return 15000L; // 150,00 MT
+        return STANDARD_FEE_CENTS;
     }
 
     @Override

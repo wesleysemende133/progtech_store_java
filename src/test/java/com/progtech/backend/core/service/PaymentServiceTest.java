@@ -7,6 +7,7 @@ import com.progtech.backend.core.port.input.ProcessPaymentUseCase;
 import com.progtech.backend.core.port.output.OrderRepositoryPort;
 import com.progtech.backend.core.port.output.PaymentGatewayPort;
 import com.progtech.backend.core.port.output.PaymentRepositoryPort;
+import com.progtech.backend.core.port.output.ProductRepositoryPort;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
@@ -18,14 +19,16 @@ import java.util.Optional;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 class PaymentServiceTest {
 
     @Mock private PaymentRepositoryPort paymentRepository;
     @Mock private OrderRepositoryPort orderRepository;
+    @Mock private ProductRepositoryPort productRepository;
     @Mock private PaymentGatewayPort gateway;
-    @Mock private DeliveryService deliveryService; // Novo Mock
+    @Mock private DeliveryService deliveryService;
 
     private PaymentService service;
 
@@ -33,13 +36,14 @@ class PaymentServiceTest {
     void setUp() {
         MockitoAnnotations.openMocks(this);
         when(gateway.supports("MPESA")).thenReturn(true);
-        // Passar o deliveryService no construtor
-        service = new PaymentService(paymentRepository, orderRepository, List.of(gateway), deliveryService);
+        service = new PaymentService(paymentRepository, orderRepository, productRepository, List.of(gateway), deliveryService);
         when(paymentRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
     }
 
     @Test
     void process_marksSuccessWhenGatewaySucceeds() {
+        Order order = new Order(1L, 5L, List.of(), "addr", null, null, "PENDING", 1000L, null);
+        when(orderRepository.findById(1L)).thenReturn(Optional.of(order));
         when(gateway.process(any(), anyString())).thenReturn(true);
         var cmd = new ProcessPaymentUseCase.ProcessPaymentCommand(1L, 1000L, "MPESA", "840000000");
 
@@ -52,6 +56,8 @@ class PaymentServiceTest {
 
     @Test
     void process_marksFailedWhenGatewayFails() {
+        Order order = new Order(1L, 5L, List.of(), "addr", null, null, "PENDING", 1000L, null);
+        when(orderRepository.findById(1L)).thenReturn(Optional.of(order));
         when(gateway.process(any(), anyString())).thenReturn(false);
         var cmd = new ProcessPaymentUseCase.ProcessPaymentCommand(1L, 1000L, "MPESA", "840000000");
 
@@ -88,7 +94,7 @@ class PaymentServiceTest {
         assertEquals("PAID", o.getStatus());
         verify(orderRepository).save(o);
         verify(paymentRepository).save(p);
-        // Verifica se o DeliveryService foi chamado
-        verify(deliveryService).createDeliveryWithGeo(eq(10L), anyString(), any(), any(), any(), any(), anyString());
+        verify(deliveryService).createDeliveryWithGeo(
+                eq(10L), anyString(), any(), any(), any(), any(), eq("PLATFORM_INTERNAL"));
     }
 }

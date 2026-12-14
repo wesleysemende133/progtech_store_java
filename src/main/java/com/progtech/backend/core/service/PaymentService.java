@@ -3,10 +3,12 @@ package com.progtech.backend.core.service;
 import com.progtech.backend.core.domain.DomainException;
 import com.progtech.backend.core.domain.Order;
 import com.progtech.backend.core.domain.Payment;
+import com.progtech.backend.core.domain.Product;
 import com.progtech.backend.core.port.input.ProcessPaymentUseCase;
 import com.progtech.backend.core.port.output.OrderRepositoryPort;
 import com.progtech.backend.core.port.output.PaymentGatewayPort;
 import com.progtech.backend.core.port.output.PaymentRepositoryPort;
+import com.progtech.backend.core.port.output.ProductRepositoryPort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -15,17 +17,23 @@ import java.util.List;
 @Service
 public class PaymentService implements ProcessPaymentUseCase {
 
+    private static final double DEFAULT_PICKUP_LAT = -25.9692;
+    private static final double DEFAULT_PICKUP_LON = 32.5732;
+
     private final PaymentRepositoryPort paymentRepository;
     private final OrderRepositoryPort orderRepository;
+    private final ProductRepositoryPort productRepository;
     private final List<PaymentGatewayPort> paymentGateways;
     private final DeliveryService deliveryService;
 
     public PaymentService(PaymentRepositoryPort paymentRepository,
                           OrderRepositoryPort orderRepository,
+                          ProductRepositoryPort productRepository,
                           List<PaymentGatewayPort> paymentGateways,
                           DeliveryService deliveryService) {
         this.paymentRepository = paymentRepository;
         this.orderRepository = orderRepository;
+        this.productRepository = productRepository;
         this.paymentGateways = paymentGateways;
         this.deliveryService = deliveryService;
     }
@@ -93,9 +101,24 @@ public class PaymentService implements ProcessPaymentUseCase {
         order.markAsPaid();
         orderRepository.save(order);
 
-        // Substitui estes valores pelas coordenadas reais do produto/vendedor quando disponíveis
-        Double pickupLat = -25.9692;
-        Double pickupLon = 32.5732;
+        Double pickupLat = null;
+        Double pickupLon = null;
+
+        if (order.getItems() != null) {
+            for (var item : order.getItems()) {
+                Product product = productRepository.findById(item.getProductId()).orElse(null);
+                if (product != null && product.getLatitude() != null && product.getLongitude() != null) {
+                    pickupLat = product.getLatitude();
+                    pickupLon = product.getLongitude();
+                    break;
+                }
+            }
+        }
+
+        if (pickupLat == null || pickupLon == null) {
+            pickupLat = DEFAULT_PICKUP_LAT;
+            pickupLon = DEFAULT_PICKUP_LON;
+        }
 
         deliveryService.createDeliveryWithGeo(
                 order.getId(),
@@ -104,7 +127,7 @@ public class PaymentService implements ProcessPaymentUseCase {
                 pickupLon,
                 order.getDeliveryLatitude(),
                 order.getDeliveryLongitude(),
-                "GEO"
+                "PLATFORM_INTERNAL"
         );
     }
 
