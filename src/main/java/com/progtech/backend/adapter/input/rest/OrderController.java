@@ -56,7 +56,7 @@ public class OrderController {
     }
 
     @GetMapping
-    @PreAuthorize("hasRole('CUSTOMER')")
+    @PreAuthorize("isAuthenticated()")
     public ResponseEntity<List<OrderResponseDTO>> getMyOrders(Authentication authentication) {
         String email = authentication.getName();
         User user = userRepository.findUserByEmail(email)
@@ -74,7 +74,7 @@ public class OrderController {
     }
 
     @PostMapping("/{id}/confirm-receipt")
-    @PreAuthorize("hasRole('CUSTOMER')")
+    @PreAuthorize("isAuthenticated()")
     public ResponseEntity<Void> confirmReceipt(@PathVariable Long id, Authentication authentication) {
         String email = authentication.getName();
         User user = userRepository.findUserByEmail(email)
