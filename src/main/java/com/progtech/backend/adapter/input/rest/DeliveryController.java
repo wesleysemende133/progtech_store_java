@@ -109,6 +109,42 @@ public class DeliveryController {
                 totalEarnedCents, todayEarnedCents, pendingCents, completedCount));
     }
 
+    @GetMapping("/wallet")
+    @PreAuthorize("hasAnyRole('DELIVERY', 'ADMIN')")
+    public ResponseEntity<DeliveryWalletDTO> getWallet(Authentication auth) {
+        User courier = userRepositoryPort.findUserByEmail(auth.getName())
+                .orElseThrow(() -> new RuntimeException("Estafeta não encontrado"));
+
+        List<Delivery> mine = deliveryRepository.findByCourierId(courier.getId());
+
+        long availableCents = mine.stream()
+                .filter(d -> d.getStatus() == Delivery.Status.DELIVERED)
+                .mapToLong(Delivery::getCourierEarningsCents)
+                .sum();
+
+        long pendingCents = mine.stream()
+                .filter(d -> d.getStatus() == Delivery.Status.DISPATCHED)
+                .mapToLong(Delivery::getCourierEarningsCents)
+                .sum();
+
+        List<DeliveryTransactionDTO> transactions = mine.stream()
+                .filter(d -> d.getStatus() == Delivery.Status.DELIVERED)
+                .sorted((a, b) -> {
+                    if (a.getDeliveredAt() == null) return 1;
+                    if (b.getDeliveredAt() == null) return -1;
+                    return b.getDeliveredAt().compareTo(a.getDeliveredAt());
+                })
+                .map(DeliveryTransactionDTO::fromDomain)
+                .collect(Collectors.toList());
+
+        return ResponseEntity.ok(new DeliveryWalletDTO(
+                availableCents,
+                pendingCents,
+                availableCents + pendingCents,
+                transactions
+        ));
+    }
+
     @PatchMapping("/{id}/assign")
     @PreAuthorize("hasAnyRole('DELIVERY', 'ADMIN')")
     public ResponseEntity<Void> assignCourier(@PathVariable Long id, Authentication auth) {
@@ -165,4 +201,29 @@ public class DeliveryController {
             long pendingCents,
             long completedCount
     ) {}
+
+    public record DeliveryWalletDTO(
+            long availableCents,
+            long pendingCents,
+            long totalCents,
+            List<DeliveryTransactionDTO> transactions
+    ) {}
+
+    public record DeliveryTransactionDTO(
+            Long deliveryId,
+            Long orderId,
+            String deliveryAddress,
+            long earningsCents,
+            String deliveredAt
+    ) {
+        public static DeliveryTransactionDTO fromDomain(Delivery d) {
+            return new DeliveryTransactionDTO(
+                    d.getId(),
+                    d.getOrderId(),
+                    d.getDeliveryAddress(),
+                    d.getCourierEarningsCents(),
+                    d.getDeliveredAt() != null ? d.getDeliveredAt().toString() : null
+            );
+        }
+    }
 }

@@ -50,10 +50,17 @@ public class PaymentService implements ProcessPaymentUseCase {
 
         if (success) {
             savedPayment.markAsSuccess(transactionId);
+            paymentRepository.save(savedPayment);
+
+            confirmOrderAndCreateDelivery(
+                    orderRepository.findById(command.orderId())
+                            .orElseThrow(() -> new DomainException("Encomenda não encontrada com o ID: " + command.orderId()))
+            );
         } else {
             savedPayment.markAsFailed();
+            paymentRepository.save(savedPayment);
         }
-        return paymentRepository.save(savedPayment);
+        return savedPayment;
     }
 
     @Override
@@ -75,24 +82,30 @@ public class PaymentService implements ProcessPaymentUseCase {
 
             Order order = orderRepository.findById(payment.getOrderId())
                     .orElseThrow(() -> new DomainException("Encomenda não encontrada com o ID: " + payment.getOrderId()));
-            order.markAsPaid();
-            orderRepository.save(order);
-
-            // --- NOVO: Criar a entrega automaticamente ---
-            // Usa as coordenadas de destino da ordem e do produto (pickup)
-            deliveryService.createDeliveryWithGeo(
-                    order.getId(),
-                    order.getDeliveryAddress(),
-                    order.getItems().isEmpty() ? null : order.getItems().get(0).getProductId().doubleValue(), // Fallback
-                    null,
-                    order.getDeliveryLatitude(),
-                    order.getDeliveryLongitude(),
-                    "STORE_INTERNAL" // ou "GEO"
-            );
+            confirmOrderAndCreateDelivery(order);
         } else {
             payment.markAsFailed();
             paymentRepository.save(payment);
         }
+    }
+
+    private void confirmOrderAndCreateDelivery(Order order) {
+        order.markAsPaid();
+        orderRepository.save(order);
+
+        // Substitui estes valores pelas coordenadas reais do produto/vendedor quando disponíveis
+        Double pickupLat = -25.9692;
+        Double pickupLon = 32.5732;
+
+        deliveryService.createDeliveryWithGeo(
+                order.getId(),
+                order.getDeliveryAddress(),
+                pickupLat,
+                pickupLon,
+                order.getDeliveryLatitude(),
+                order.getDeliveryLongitude(),
+                "GEO"
+        );
     }
 
     private PaymentGatewayPort resolveGateway(String paymentMethod) {
