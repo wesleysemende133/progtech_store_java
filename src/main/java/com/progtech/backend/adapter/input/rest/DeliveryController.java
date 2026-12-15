@@ -4,6 +4,7 @@ import com.progtech.backend.core.domain.Delivery;
 import com.progtech.backend.core.domain.LedgerAccount;
 import com.progtech.backend.core.domain.LedgerEntry;
 import com.progtech.backend.core.domain.User;
+import com.progtech.backend.core.domain.WalletBalance;
 import com.progtech.backend.core.port.input.LedgerUseCase;
 import com.progtech.backend.core.port.input.UpdateDeliveryStatusUseCase;
 import com.progtech.backend.core.port.output.DeliveryRepositoryPort;
@@ -118,7 +119,18 @@ public class DeliveryController {
         User courier = userRepositoryPort.findUserByEmail(auth.getName())
                 .orElseThrow(() -> new RuntimeException("Estafeta não encontrado"));
 
-        long availableCents = ledgerUseCase.getCourierPayableCents(courier.getId());
+        long rawPayableCents = ledgerUseCase.getCourierPayableCents(courier.getId());
+        WalletBalance walletBalance = WalletBalance.fromPayableLedgerCents(rawPayableCents);
+        long availableCents = walletBalance.getAvailableToWithdrawCents();
+
+        long pendingCents = deliveryRepository.findByCourierId(courier.getId()).stream()
+                .filter(d -> d.getStatus() != Delivery.Status.DELIVERED
+                        && d.getStatus() != Delivery.Status.CANCELLED)
+                .mapToLong(Delivery::getCourierEarningsCents)
+                .sum();
+
+        long totalCents = availableCents + pendingCents;
+
         List<LedgerEntry> history = ledgerUseCase.getAccountHistory(
                 LedgerAccount.courierPayable(courier.getId()));
 
@@ -135,8 +147,8 @@ public class DeliveryController {
 
         return ResponseEntity.ok(new DeliveryWalletDTO(
                 availableCents,
-                0L,
-                availableCents,
+                pendingCents,
+                totalCents,
                 transactions
         ));
     }

@@ -4,6 +4,7 @@ import com.progtech.backend.core.domain.DomainException;
 import com.progtech.backend.core.domain.LedgerAccount;
 import com.progtech.backend.core.domain.LedgerEntry;
 import com.progtech.backend.core.domain.LedgerTransaction;
+import com.progtech.backend.core.domain.WalletBalance;
 import com.progtech.backend.core.port.input.LedgerUseCase;
 import com.progtech.backend.core.port.input.PayoutUseCase;
 import org.springframework.stereotype.Service;
@@ -30,10 +31,9 @@ public class PayoutService implements PayoutUseCase {
             throw new DomainException("Conta inválida para payout: " + accountId);
         }
 
-        long balance = ledgerUseCase.getBalanceCents(accountId);
-        if (balance < amountCents) {
-            throw new DomainException("Saldo insuficiente: " + balance + " < " + amountCents);
-        }
+        long rawBalance = ledgerUseCase.getBalanceCents(accountId);
+        WalletBalance walletBalance = WalletBalance.fromPayableLedgerCents(rawBalance);
+        walletBalance.validateWithdrawal(amountCents);
 
         // Débito payable (+amount) + crédito cash (-amount) = soma 0 ✅
         LedgerEntry debitPayable = new LedgerEntry(
