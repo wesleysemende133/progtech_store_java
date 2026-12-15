@@ -27,8 +27,9 @@ public class AdminUserController {
     }
 
     public record UpdateRolesRequest(Set<String> roles) {}
-
     public record UpdateStatusRequest(boolean active) {}
+    /** Nome, telefone e endereço — o email NÃO muda pelo admin. */
+    public record UpdateUserRequest(String name, String phone, String adress) {}
 
     @GetMapping
     public ResponseEntity<List<AdminUserSummary>> listUsers(
@@ -71,6 +72,23 @@ public class AdminUserController {
         boolean active = request != null && request.active();
         return ResponseEntity.ok(
                 manageAdminUsersUseCase.updateUserStatus(id, active, authentication.getName())
+        );
+    }
+
+    /** NOVO — atualiza nome, telefone e endereço (email não muda). */
+    @PatchMapping("/{id}")
+    public ResponseEntity<AdminUserSummary> updateUser(
+            @PathVariable Long id,
+            @RequestBody UpdateUserRequest request,
+            Authentication authentication
+    ) {
+        var command = new ManageAdminUsersUseCase.UpdateUserCommand(
+                request.name(),
+                request.phone(),
+                request.adress()
+        );
+        return ResponseEntity.ok(
+                manageAdminUsersUseCase.updateUser(id, command, authentication.getName())
         );
     }
 

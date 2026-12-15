@@ -4,10 +4,12 @@ import com.progtech.backend.core.domain.DomainException;
 import com.progtech.backend.core.domain.User;
 import com.progtech.backend.core.domain.enumeration.Role;
 import com.progtech.backend.core.port.input.ManageAdminUsersUseCase.AdminUserSummary;
+import com.progtech.backend.core.port.input.ManageAdminUsersUseCase.UpdateUserCommand;
 import com.progtech.backend.core.port.output.UserRepositoryPort;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -21,84 +23,221 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
-public class ManageAdminUsersServiceTest {
+class ManageAdminUsersServiceTest {
 
     @Mock
     private UserRepositoryPort userRepository;
 
     private ManageAdminUsersService service;
 
-    private User adminUser;
-    private User sellerUser;
-    private User deliveryUser;
-
     @BeforeEach
     void setUp() {
         service = new ManageAdminUsersService(userRepository);
-        Instant now = Instant.parse("2026-12-14T10:00:00Z");
+    }
 
-        adminUser = new User(1L, "Wesley Admin", "admin@progtech.mz", "hash1", "840000001", Role.ROLE_ADMIN, "Maputo", true, now, now);
-        sellerUser = new User(2L, "Loja Maputo", "loja@progtech.mz", "hash2", "840000002", Role.ROLE_SELLER, "Matola", true, now, now);
-        deliveryUser = new User(3L, "Estafeta Rota", "rota@progtech.mz", "hash3", "840000003", Role.ROLE_DELIVERY, "Maputo", false, now, now);
+    // ------------------------------------------------------------------
+    // Helpers
+    // ------------------------------------------------------------------
+
+    private User buildUser(Long id, String name, String email, String phone, String adress,
+                           Role role, boolean active) {
+        return new User(id, name, email, "hash", phone, role, adress, active,
+                Instant.now(), null);
+    }
+
+    private User adminUser() {
+        return buildUser(1L, "Admin", "admin@x.mz", "+258840000000", "Maputo",
+                Role.ROLE_ADMIN, true);
+    }
+
+    // ------------------------------------------------------------------
+    // listUsers
+    // ------------------------------------------------------------------
+
+    @Test
+    void listUsers_filtersByQueryAndRole() {
+        User a = buildUser(2L, "Ana Silva", "ana@x.mz", null, null, Role.ROLE_SELLER, true);
+        User b = buildUser(3L, "Bruno Costa", "bruno@x.mz", null, null, Role.ROLE_CUSTOMER, true);
+        User c = buildUser(4L, "Carla Dias", "carla@x.mz", null, null, Role.ROLE_SELLER, true);
+
+        when(userRepository.listAllUsers()).thenReturn(List.of(a, b, c));
+
+        List<AdminUserSummary> result = service.listUsers("silva", Role.ROLE_SELLER);
+
+        assertEquals(1, result.size());
+        assertEquals(2L, result.get(0).id());
+        assertEquals("Ana Silva", result.get(0).name());
+    }
+
+    // ------------------------------------------------------------------
+    // getUserById
+    // ------------------------------------------------------------------
+
+    @Test
+    void getUserById_returnsSummary() {
+        User u = adminUser();
+        when(userRepository.findUserById(1L)).thenReturn(Optional.of(u));
+
+        AdminUserSummary summary = service.getUserById(1L);
+
+        assertEquals(1L, summary.id());
+        assertEquals("Admin", summary.name());
+        assertEquals("admin@x.mz", summary.email());
+        assertEquals("+258840000000", summary.phone());
+        assertEquals("Maputo", summary.adress());
+        assertTrue(summary.active());
+        assertEquals(Set.of(Role.ROLE_ADMIN), summary.roles());
     }
 
     @Test
-    void shouldFilterUsersByQueryAndRole() {
-        when(userRepository.listAllUsers()).thenReturn(List.of(adminUser, sellerUser, deliveryUser));
+    void getUserById_throwsWhenNotFound() {
+        when(userRepository.findUserById(99L)).thenReturn(Optional.empty());
 
-        List<AdminUserSummary> sellers = service.listUsers("loja", Role.ROLE_SELLER);
-
-        assertEquals(1, sellers.size());
-        assertEquals(2L, sellers.get(0).id());
-        assertEquals(Set.of(Role.ROLE_SELLER), sellers.get(0).roles());
-        assertTrue(sellers.get(0).active());
+        DomainException ex = assertThrows(DomainException.class,
+                () -> service.getUserById(99L));
+        assertTrue(ex.getMessage().contains("99"));
     }
 
+    // ------------------------------------------------------------------
+    // updateUserRoles
+    // ------------------------------------------------------------------
+
     @Test
-    void shouldUpdateTargetUserRole() {
-        when(userRepository.findUserById(2L)).thenReturn(Optional.of(sellerUser));
-        when(userRepository.findUserByEmail("admin@progtech.mz")).thenReturn(Optional.of(adminUser));
+    void updateUserRoles_changesRole() {
+        User target = buildUser(2L, "Ana", "ana@x.mz", null, null, Role.ROLE_CUSTOMER, true);
+        User actor = adminUser();
+
+        when(userRepository.findUserById(2L)).thenReturn(Optional.of(target));
+        when(userRepository.findUserByEmail("admin@x.mz")).thenReturn(Optional.of(actor));
         when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        AdminUserSummary updated = service.updateUserRoles(2L, Set.of(Role.ROLE_DELIVERY), "admin@progtech.mz");
+        AdminUserSummary summary = service.updateUserRoles(2L, Set.of(Role.ROLE_SELLER), "admin@x.mz");
 
-        assertEquals(Set.of(Role.ROLE_DELIVERY), updated.roles());
-        verify(userRepository).save(sellerUser);
+        assertEquals(Set.of(Role.ROLE_SELLER), summary.roles());
+        assertEquals(Role.ROLE_SELLER, target.getRole());
+        verify(userRepository).save(target);
     }
 
     @Test
-    void shouldPreventAdminFromRemovingOwnAdminRole() {
-        User secondAdmin = new User(4L, "Outro Admin", "admin2@progtech.mz", "hash4", "840000004", Role.ROLE_ADMIN, "Maputo", true, Instant.now(), null);
-        when(userRepository.findUserById(1L)).thenReturn(Optional.of(adminUser));
-        when(userRepository.findUserByEmail("admin@progtech.mz")).thenReturn(Optional.of(adminUser));
-        lenient().when(userRepository.listAllUsers()).thenReturn(List.of(adminUser, secondAdmin));
-
-        assertThrows(DomainException.class,
-                () -> service.updateUserRoles(1L, Set.of(Role.ROLE_CUSTOMER), "admin@progtech.mz"));
-
+    void updateUserRoles_rejectsEmptyRoles() {
+        DomainException ex = assertThrows(DomainException.class,
+                () -> service.updateUserRoles(2L, Set.of(), "admin@x.mz"));
+        assertTrue(ex.getMessage().toLowerCase().contains("role"));
         verify(userRepository, never()).save(any());
     }
 
     @Test
-    void shouldPreventDeactivatingOwnAccount() {
-        when(userRepository.findUserById(1L)).thenReturn(Optional.of(adminUser));
-        when(userRepository.findUserByEmail("admin@progtech.mz")).thenReturn(Optional.of(adminUser));
+    void updateUserRoles_preventsSelfDemotion() {
+        User actor = adminUser();
+        when(userRepository.findUserById(1L)).thenReturn(Optional.of(actor));
+        when(userRepository.findUserByEmail("admin@x.mz")).thenReturn(Optional.of(actor));
 
-        assertThrows(DomainException.class,
-                () -> service.updateUserStatus(1L, false, "admin@progtech.mz"));
+        DomainException ex = assertThrows(DomainException.class,
+                () -> service.updateUserRoles(1L, Set.of(Role.ROLE_CUSTOMER), "admin@x.mz"));
+        assertTrue(ex.getMessage().toLowerCase().contains("admin"));
+        verify(userRepository, never()).save(any());
+    }
 
+    // ------------------------------------------------------------------
+    // updateUserStatus
+    // ------------------------------------------------------------------
+
+    @Test
+    void updateUserStatus_togglesActive() {
+        User target = buildUser(2L, "Ana", "ana@x.mz", null, null, Role.ROLE_CUSTOMER, true);
+        User actor = adminUser();
+
+        when(userRepository.findUserById(2L)).thenReturn(Optional.of(target));
+        when(userRepository.findUserByEmail("admin@x.mz")).thenReturn(Optional.of(actor));
+        when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        AdminUserSummary summary = service.updateUserStatus(2L, false, "admin@x.mz");
+
+        assertFalse(summary.active());
+        assertFalse(target.isActive());
+        verify(userRepository).save(target);
+    }
+
+    @Test
+    void updateUserStatus_preventsSelfDeactivation() {
+        User actor = adminUser();
+        when(userRepository.findUserById(1L)).thenReturn(Optional.of(actor));
+        when(userRepository.findUserByEmail("admin@x.mz")).thenReturn(Optional.of(actor));
+
+        DomainException ex = assertThrows(DomainException.class,
+                () -> service.updateUserStatus(1L, false, "admin@x.mz"));
+        assertTrue(ex.getMessage().toLowerCase().contains("desativar"));
+        verify(userRepository, never()).save(any());
+    }
+
+    // ------------------------------------------------------------------
+    // updateUser (NOVO)
+    // ------------------------------------------------------------------
+
+    @Test
+    void updateUser_updatesNamePhoneAdress_keepsEmail() {
+        User target = buildUser(2L, "Ana", "ana@x.mz", "+258840000001", "Matola",
+                Role.ROLE_CUSTOMER, true);
+
+        when(userRepository.findUserById(2L)).thenReturn(Optional.of(target));
+        when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        UpdateUserCommand cmd = new UpdateUserCommand(
+                "Ana Silva", "+258840000999", "Maputo - Polana");
+
+        AdminUserSummary summary = service.updateUser(2L, cmd, "admin@x.mz");
+
+        assertEquals("Ana Silva", summary.name());
+        assertEquals("+258840000999", summary.phone());
+        assertEquals("Maputo - Polana", summary.adress());
+        assertEquals("ana@x.mz", summary.email(), "email NÃO deve mudar");
+        assertNotNull(target.getUpdatedAt());
+        verify(userRepository).save(target);
+    }
+
+    @Test
+    void updateUser_ignoresBlankName_keepsOriginal() {
+        User target = buildUser(2L, "Ana", "ana@x.mz", "+258840000001", "Matola",
+                Role.ROLE_CUSTOMER, true);
+
+        when(userRepository.findUserById(2L)).thenReturn(Optional.of(target));
+        when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        UpdateUserCommand cmd = new UpdateUserCommand(
+                "   ", "+258840000999", "Maputo");
+
+        AdminUserSummary summary = service.updateUser(2L, cmd, "admin@x.mz");
+
+        assertEquals("Ana", summary.name(), "nome em branco não deve sobrescrever");
+        assertEquals("+258840000999", summary.phone());
+    }
+
+    @Test
+    void updateUser_throwsWhenUserNotFound() {
+        when(userRepository.findUserById(99L)).thenReturn(Optional.empty());
+
+        DomainException ex = assertThrows(DomainException.class,
+                () -> service.updateUser(99L,
+                        new UpdateUserCommand("X", null, null),
+                        "admin@x.mz"));
+        assertTrue(ex.getMessage().contains("99"));
         verify(userRepository, never()).save(any());
     }
 
     @Test
-    void shouldActivateSuspendedUser() {
-        when(userRepository.findUserById(3L)).thenReturn(Optional.of(deliveryUser));
-        when(userRepository.findUserByEmail("admin@progtech.mz")).thenReturn(Optional.of(adminUser));
+    void updateUser_persistsExactlyTheSameInstance() {
+        User target = buildUser(2L, "Ana", "ana@x.mz", null, null, Role.ROLE_CUSTOMER, true);
+
+        when(userRepository.findUserById(2L)).thenReturn(Optional.of(target));
         when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        AdminUserSummary updated = service.updateUserStatus(3L, true, "admin@progtech.mz");
+        service.updateUser(2L,
+                new UpdateUserCommand("Ana 2", "123", "Endereço X"),
+                "admin@x.mz");
 
-        assertTrue(updated.active());
-        verify(userRepository).save(deliveryUser);
+        ArgumentCaptor<User> captor = ArgumentCaptor.forClass(User.class);
+        verify(userRepository).save(captor.capture());
+        assertEquals(2L, captor.getValue().getId());
+        assertEquals("Ana 2", captor.getValue().getName());
     }
 }

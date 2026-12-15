@@ -6,6 +6,7 @@ import com.progtech.backend.core.domain.enumeration.Role;
 import com.progtech.backend.core.port.input.ManageAdminUsersUseCase;
 import com.progtech.backend.core.port.output.UserRepositoryPort;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.Locale;
@@ -80,6 +81,22 @@ public class ManageAdminUsersService implements ManageAdminUsersUseCase {
         return toSummary(saved);
     }
 
+    /**
+     * Atualiza nome, telefone e endereço do utilizador.
+     * Usa o método updateProfile que JÁ EXISTE no domínio User — sem duplicação.
+     * O email NÃO é alterado (é o login).
+     */
+    @Override
+    @Transactional
+    public AdminUserSummary updateUser(Long targetUserId, UpdateUserCommand command, String actorEmail) {
+        User targetUser = findUserOrThrow(targetUserId);
+
+        targetUser.updateProfile(command.name(), command.phone(), command.adress());
+        User saved = userRepository.save(targetUser);
+
+        return toSummary(saved);
+    }
+
     private User findUserOrThrow(Long userId) {
         return userRepository.findUserById(userId)
                 .orElseThrow(() -> new DomainException("Utilizador não encontrado: " + userId));
@@ -113,6 +130,8 @@ public class ManageAdminUsersService implements ManageAdminUsersUseCase {
                 user.getId(),
                 user.getName(),
                 user.getEmail(),
+                user.getPhone(),
+                user.getAdress(),
                 roles,
                 user.isActive()
         );

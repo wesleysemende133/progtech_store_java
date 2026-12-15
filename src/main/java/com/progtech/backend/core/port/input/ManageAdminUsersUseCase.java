@@ -11,8 +11,17 @@ public interface ManageAdminUsersUseCase {
             Long id,
             String name,
             String email,
+            String phone,
+            String adress,
             Set<Role> roles,
             boolean active
+    ) {}
+
+    /** Nome, telefone e endereço — o email NÃO muda pelo admin. */
+    record UpdateUserCommand(
+            String name,
+            String phone,
+            String adress
     ) {}
 
     List<AdminUserSummary> listUsers(String query, Role roleFilter);
@@ -22,4 +31,6 @@ public interface ManageAdminUsersUseCase {
     AdminUserSummary updateUserRoles(Long targetUserId, Set<Role> newRoles, String actorEmail);
 
     AdminUserSummary updateUserStatus(Long targetUserId, boolean active, String actorEmail);
+
+    AdminUserSummary updateUser(Long targetUserId, UpdateUserCommand command, String actorEmail);
 }

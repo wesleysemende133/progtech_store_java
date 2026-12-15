@@ -1,17 +1,26 @@
 package com.progtech.backend.core.service;
 
 import com.progtech.backend.core.domain.Delivery;
+import com.progtech.backend.core.domain.LedgerAccount;
+import com.progtech.backend.core.domain.LedgerEntry;
+import com.progtech.backend.core.domain.LedgerTransaction;
 import com.progtech.backend.core.domain.Order;
+import com.progtech.backend.core.domain.OrderItem;
+import com.progtech.backend.core.domain.Product;
+import com.progtech.backend.core.port.input.LedgerUseCase;
 import com.progtech.backend.core.port.input.UpdateDeliveryStatusUseCase;
 import com.progtech.backend.core.port.output.DeliveryRepositoryPort;
 import com.progtech.backend.core.port.output.DeliveryStrategy;
 import com.progtech.backend.core.port.output.DistanceCalculator;
 import com.progtech.backend.core.port.output.OrderRepositoryPort;
+import com.progtech.backend.core.port.output.ProductRepositoryPort;
 import com.progtech.backend.core.service.strategy.GeoDistanceDeliveryStrategy;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 public class DeliveryService implements UpdateDeliveryStatusUseCase {
@@ -20,15 +29,21 @@ public class DeliveryService implements UpdateDeliveryStatusUseCase {
     private final OrderRepositoryPort orderRepository;
     private final DeliveryContextService deliveryContextService;
     private final DistanceCalculator distanceCalculator;
+    private final LedgerUseCase ledgerUseCase;
+    private final ProductRepositoryPort productRepository;
 
     public DeliveryService(DeliveryRepositoryPort deliveryRepository,
                            OrderRepositoryPort orderRepository,
                            DeliveryContextService deliveryContextService,
-                           DistanceCalculator distanceCalculator) {
+                           DistanceCalculator distanceCalculator,
+                           LedgerUseCase ledgerUseCase,
+                           ProductRepositoryPort productRepository) {
         this.deliveryRepository = deliveryRepository;
         this.orderRepository = orderRepository;
         this.deliveryContextService = deliveryContextService;
         this.distanceCalculator = distanceCalculator;
+        this.ledgerUseCase = ledgerUseCase;
+        this.productRepository = productRepository;
     }
 
     @Transactional
@@ -82,11 +97,12 @@ public class DeliveryService implements UpdateDeliveryStatusUseCase {
 
         Delivery.Status newStatus = Delivery.Status.valueOf(command.newStatus());
 
+        // DISPATCHED → usa assignCourier(Long) quando courierId vier preenchido
         if (newStatus == Delivery.Status.DISPATCHED) {
             if (command.courierId() != null) {
                 delivery.assignCourier(command.courierId());
             } else {
-                delivery.assignCourier();
+                delivery.assignCourier(); // compatibilidade
             }
         } else {
             delivery.updateStatus(newStatus);
@@ -95,11 +111,116 @@ public class DeliveryService implements UpdateDeliveryStatusUseCase {
         deliveryRepository.save(delivery);
 
         if (newStatus == Delivery.Status.DELIVERED) {
+            // 1) Order → DELIVERED
             Order order = orderRepository.findById(delivery.getOrderId())
                     .orElseThrow(() -> new RuntimeException(
                             "Encomenda não encontrada com ID: " + delivery.getOrderId()));
             order.markAsDelivered();
             orderRepository.save(order);
+
+            // 2) Ledger → credita o estafeta (courier:payable)
+            creditCourierIfApplicable(delivery);
+
+            // 3) Ledger → credita os sellers (seller:payable)
+            creditSellers(order);
+        }
+    }
+
+    /**
+     * Regista no ledger a taxa de entrega do estafeta (dupla entrada):
+     *   Débito  platform:cash                    +shippingFeeCents
+     *   Crédito courier:payable:{courierId}      -shippingFeeCents
+     */
+    private void creditCourierIfApplicable(Delivery delivery) {
+        Long courierId = delivery.getCourierId();
+        long earnings = delivery.getCourierEarningsCents();
+
+        if (courierId == null || earnings <= 0) {
+            return;
+        }
+
+        String courierAccount = LedgerAccount.courierPayable(courierId);
+
+        LedgerEntry debitCash = new LedgerEntry(
+                null,
+                LedgerAccount.PLATFORM_CASH,
+                earnings,
+                "Taxa de entrega #" + delivery.getId(),
+                delivery.getOrderId(),
+                null
+        );
+        LedgerEntry creditCourier = new LedgerEntry(
+                null,
+                courierAccount,
+                -earnings,
+                "Taxa de entrega #" + delivery.getId(),
+                delivery.getOrderId(),
+                null
+        );
+
+        ledgerUseCase.recordTransaction(new LedgerTransaction(
+                "Taxa de entrega #" + delivery.getId(),
+                delivery.getOrderId(),
+                List.of(debitCash, creditCourier)
+        ));
+    }
+
+    /**
+     * Regista no ledger a venda de cada seller da encomenda (dupla entrada):
+     *   Débito  platform:cash                       +totalCents
+     *   Crédito seller:payable:{sellerId}           -totalCents
+     *
+     * O preço do produto é o que o cliente pagou. O seller recebe o valor total
+     * do(s) seu(s) item(s) (o modelo pode ser ajustado — ex.: retirar comissão).
+     */
+    private void creditSellers(Order order) {
+        if (order.getItems() == null || order.getItems().isEmpty()) {
+            return;
+        }
+
+        // Agrupar por seller
+        Map<Long, Long> sellerTotals = new HashMap<>();
+        for (OrderItem item : order.getItems()) {
+            if (item.getProductId() == null) continue;
+            Product product = productRepository.findById(item.getProductId()).orElse(null);
+            if (product == null || product.getSellerId() == null) continue;
+
+            long itemTotal = item.getTotalPriceCents();
+            if (itemTotal <= 0) continue;
+
+            sellerTotals.merge(product.getSellerId(), itemTotal, Long::sum);
+        }
+
+        // Creditar cada seller
+        for (Map.Entry<Long, Long> entry : sellerTotals.entrySet()) {
+            Long sellerId = entry.getKey();
+            long totalCents = entry.getValue();
+            if (totalCents <= 0) continue;
+
+            String sellerAccount = LedgerAccount.sellerPayable(sellerId);
+
+            LedgerEntry debitCash = new LedgerEntry(
+                    null,
+                    LedgerAccount.PLATFORM_CASH,
+                    totalCents,
+                    "Venda #" + order.getId() + " — seller " + sellerId,
+                    order.getId(),
+                    null
+            );
+            LedgerEntry creditSeller = new LedgerEntry(
+                    null,
+                    sellerAccount,
+                    -totalCents,
+                    "Venda #" + order.getId() + " — seller " + sellerId,
+                    order.getId(),
+                    null
+            );
+
+            ledgerUseCase.recordTransaction(new LedgerTransaction(
+                    "Venda #" + order.getId() + " (seller " + sellerId + ")",
+                    order.getId(),
+                    List.of(debitCash, creditSeller)
+            ));
         }
     }
 }

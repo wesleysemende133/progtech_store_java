@@ -51,7 +51,6 @@ public class User {
         }
     }
 
-    // Métodos de negócio para atualizar dados internamente no domínio
     public void updateProfile(String name, String phone, String adress) {
         if (name != null && !name.isBlank()) { this.name = name; }
         this.phone = phone;
@@ -71,7 +70,6 @@ public class User {
         this.updatedAt = Instant.now();
     }
 
-    // Getters
     public Long getId() { return id; }
     public String getName() { return name; }
     public String getEmail() { return email; }
