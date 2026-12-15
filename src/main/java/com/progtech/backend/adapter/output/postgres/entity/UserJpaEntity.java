@@ -28,6 +28,9 @@ public class UserJpaEntity {
     @Column(nullable = false)
     private Role role;
 
+    @Column(nullable = false)
+    private boolean active = true;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
@@ -37,8 +40,14 @@ public class UserJpaEntity {
     // Construtores
     public UserJpaEntity() {}
 
-    public UserJpaEntity(Long id, String name, String email, String passwordHash, 
+    public UserJpaEntity(Long id, String name, String email, String passwordHash,
                          String phone, String adress, Role role, Instant createdAt, Instant updatedAt) {
+        this(id, name, email, passwordHash, phone, adress, role, true, createdAt, updatedAt);
+    }
+
+    public UserJpaEntity(Long id, String name, String email, String passwordHash,
+                         String phone, String adress, Role role, boolean active,
+                         Instant createdAt, Instant updatedAt) {
         this.id = id;
         this.name = name;
         this.email = email;
@@ -46,6 +55,7 @@ public class UserJpaEntity {
         this.phone = phone;
         this.adress = adress;
         this.role = role;
+        this.active = active;
         this.createdAt = createdAt;
         this.updatedAt = updatedAt;
     }
@@ -65,6 +75,8 @@ public class UserJpaEntity {
     public void setAdress(String adress) { this.adress = adress; }
     public Role getRole() { return role; }
     public void setRole(Role role) { this.role = role; }
+    public boolean isActive() { return active; }
+    public void setActive(boolean active) { this.active = active; }
     public Instant getCreatedAt() { return createdAt; }
     public void setCreatedAt(Instant createdAt) { this.createdAt = createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }

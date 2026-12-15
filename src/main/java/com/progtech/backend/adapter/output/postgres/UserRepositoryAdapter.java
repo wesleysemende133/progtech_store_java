@@ -57,6 +57,7 @@ public class UserRepositoryAdapter implements UserRepositoryPort {
                 user.getPhone(),
                 user.getAdress(),
                 user.getRole(),
+                user.isActive(),
                 user.getCreatedAt(),
                 user.getUpdatedAt()
         );
@@ -71,6 +72,7 @@ public class UserRepositoryAdapter implements UserRepositoryPort {
                 entity.getPhone(),
                 entity.getRole(),
                 entity.getAdress(),
+                entity.isActive(),
                 entity.getCreatedAt(),
                 entity.getUpdatedAt()
         );

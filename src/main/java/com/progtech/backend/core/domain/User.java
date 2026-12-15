@@ -11,12 +11,20 @@ public class User {
     private String phone;
     private String adress;
     private Role role;
+    private boolean active;
     private Instant createdAt;
     private Instant updatedAt;
 
     public User(Long id, String name, String email,
                 String passwordHash, String phone,
                 Role role, String adress,
+                Instant createdAt, Instant updatedAt) {
+        this(id, name, email, passwordHash, phone, role, adress, true, createdAt, updatedAt);
+    }
+
+    public User(Long id, String name, String email,
+                String passwordHash, String phone,
+                Role role, String adress, boolean active,
                 Instant createdAt, Instant updatedAt) {
         this.id = id;
         this.name = name;
@@ -25,9 +33,10 @@ public class User {
         this.phone = phone;
         this.adress = adress;
         this.role = role != null ? role : Role.ROLE_CUSTOMER;
+        this.active = active;
         this.createdAt = createdAt != null ? createdAt : Instant.now();
         this.updatedAt = updatedAt;
-        validate(); // <-- Garante que o objeto nunca nasce inválido!
+        validate();
     }
 
     public void validate() {
@@ -57,6 +66,11 @@ public class User {
         }
     }
 
+    public void updateStatus(boolean active) {
+        this.active = active;
+        this.updatedAt = Instant.now();
+    }
+
     // Getters
     public Long getId() { return id; }
     public String getName() { return name; }
@@ -65,6 +79,7 @@ public class User {
     public String getPhone() { return phone; }
     public String getAdress() { return adress; }
     public Role getRole() { return role; }
+    public boolean isActive() { return active; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
 }
