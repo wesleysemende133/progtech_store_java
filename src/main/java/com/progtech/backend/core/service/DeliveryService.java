@@ -111,19 +111,35 @@ public class DeliveryService implements UpdateDeliveryStatusUseCase {
         deliveryRepository.save(delivery);
 
         if (newStatus == Delivery.Status.DELIVERED) {
-            // 1) Order → DELIVERED
+            // 1) Order → DELIVERED (ganhos ficam pendentes até confirmação do cliente)
             Order order = orderRepository.findById(delivery.getOrderId())
                     .orElseThrow(() -> new RuntimeException(
                             "Encomenda não encontrada com ID: " + delivery.getOrderId()));
             order.markAsDelivered();
             orderRepository.save(order);
-
-            // 2) Ledger → credita o estafeta (courier:payable)
-            creditCourierIfApplicable(delivery);
-
-            // 3) Ledger → credita os sellers (seller:payable)
-            creditSellers(order);
         }
+    }
+
+    /**
+     * Liberta os ganhos pendentes no ledger apenas após confirmação de receção pelo cliente.
+     */
+    @Transactional
+    public void settleEarningsOnCustomerConfirmation(Long deliveryId) {
+        Delivery delivery = deliveryRepository.findById(deliveryId)
+                .orElseThrow(() -> new IllegalArgumentException(
+                        "Entrega não encontrada com ID: " + deliveryId));
+
+        if (delivery.getStatus() != Delivery.Status.DELIVERED) {
+            throw new IllegalStateException(
+                    "Só é possível liquidar ganhos de entregas já marcadas como DELIVERED.");
+        }
+
+        Order order = orderRepository.findById(delivery.getOrderId())
+                .orElseThrow(() -> new RuntimeException(
+                        "Encomenda não encontrada com ID: " + delivery.getOrderId()));
+
+        creditCourierIfApplicable(delivery);
+        creditSellers(order);
     }
 
     /**

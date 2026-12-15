@@ -3,6 +3,7 @@ package com.progtech.backend.core.service;
 import com.progtech.backend.core.domain.DomainException;
 import com.progtech.backend.core.domain.LedgerAccount;
 import com.progtech.backend.core.domain.LedgerEntry;
+import com.progtech.backend.core.domain.WalletBalance;
 import com.progtech.backend.core.domain.LedgerTransaction;
 import com.progtech.backend.core.port.input.LedgerUseCase;
 import com.progtech.backend.core.port.output.LedgerRepositoryPort;
@@ -53,13 +54,11 @@ public class LedgerService implements LedgerUseCase {
     @Override
     @Transactional
     public LedgerTransaction recordPayout(String accountId, long amountCents, String description) {
-        if (amountCents <= 0) {
-            throw new DomainException("Valor do payout deve ser positivo.");
-        }
-        long balance = ledgerRepository.getBalanceCents(accountId);
-        if (balance < amountCents) {
-            throw new DomainException("Saldo insuficiente: " + balance + " < " + amountCents);
-        }
+        long rawBalance = ledgerRepository.getBalanceCents(accountId);
+        WalletBalance walletBalance = (LedgerAccount.isSellerPayable(accountId) || LedgerAccount.isCourierPayable(accountId))
+                ? WalletBalance.fromPayableLedgerCents(rawBalance)
+                : WalletBalance.fromPositiveLedgerCents(rawBalance);
+        walletBalance.validateWithdrawal(amountCents);
 
         // Débito payable (-amount) + crédito cash (+amount) → soma 0? NÃO — invertido!
         // Payout: o payable diminui (débito no payable? depende da convenção).

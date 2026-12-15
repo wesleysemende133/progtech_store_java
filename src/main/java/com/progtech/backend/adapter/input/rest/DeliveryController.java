@@ -123,16 +123,22 @@ public class DeliveryController {
         WalletBalance walletBalance = WalletBalance.fromPayableLedgerCents(rawPayableCents);
         long availableCents = walletBalance.getAvailableToWithdrawCents();
 
+        List<LedgerEntry> history = ledgerUseCase.getAccountHistory(
+                LedgerAccount.courierPayable(courier.getId()));
+
+        var settledOrderIds = history.stream()
+                .filter(LedgerEntry::isCredit)
+                .map(LedgerEntry::getOrderId)
+                .filter(java.util.Objects::nonNull)
+                .collect(java.util.stream.Collectors.toSet());
+
         long pendingCents = deliveryRepository.findByCourierId(courier.getId()).stream()
-                .filter(d -> d.getStatus() != Delivery.Status.DELIVERED
-                        && d.getStatus() != Delivery.Status.CANCELLED)
+                .filter(d -> d.getStatus() != Delivery.Status.CANCELLED)
+                .filter(d -> d.getOrderId() == null || !settledOrderIds.contains(d.getOrderId()))
                 .mapToLong(Delivery::getCourierEarningsCents)
                 .sum();
 
         long totalCents = availableCents + pendingCents;
-
-        List<LedgerEntry> history = ledgerUseCase.getAccountHistory(
-                LedgerAccount.courierPayable(courier.getId()));
 
         List<DeliveryTransactionDTO> transactions = history.stream()
                 .filter(LedgerEntry::isCredit)
