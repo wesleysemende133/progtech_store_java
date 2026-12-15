@@ -1,5 +1,7 @@
 package com.progtech.backend.adapter.input.rest;
 
+import com.progtech.backend.core.port.output.DeliveryRepositoryPort;
+import com.progtech.backend.core.service.DeliveryService;
 import com.progtech.backend.core.domain.Order;
 import com.progtech.backend.core.domain.User;
 import com.progtech.backend.core.port.input.CreateOrderUseCase;
@@ -22,13 +24,19 @@ public class OrderController {
     private final CreateOrderUseCase createOrderUseCase;
     private final OrderRepositoryPort orderRepository;
     private final UserRepositoryPort userRepository;
+    private final DeliveryRepositoryPort deliveryRepository;
+    private final DeliveryService deliveryService;
 
     public OrderController(CreateOrderUseCase createOrderUseCase,
                            OrderRepositoryPort orderRepository,
-                           UserRepositoryPort userRepository) {
+                           UserRepositoryPort userRepository,
+                           DeliveryRepositoryPort deliveryRepository,
+                           DeliveryService deliveryService) {
         this.createOrderUseCase = createOrderUseCase;
         this.orderRepository = orderRepository;
         this.userRepository = userRepository;
+        this.deliveryRepository = deliveryRepository;
+        this.deliveryService = deliveryService;
     }
 
     @PostMapping
@@ -89,6 +97,10 @@ public class OrderController {
 
         order.confirmReceipt();
         orderRepository.save(order);
+
+        deliveryRepository.findByOrderId(order.getId())
+                .ifPresent(d -> deliveryService.settleEarningsOnCustomerConfirmation(d.getId()));
+
         return ResponseEntity.ok().build();
     }
 
