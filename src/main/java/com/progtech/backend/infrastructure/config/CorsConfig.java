@@ -15,8 +15,12 @@ public class CorsConfig {
     public CorsFilter corsFilter() {
         CorsConfiguration config = new CorsConfiguration();
         config.setAllowCredentials(true);
-        // Permite pedidos vindos do frontend React (Vite)
-        config.setAllowedOrigins(Arrays.asList("http://localhost:5173", "http://localhost:3000"));
+        // Permite pedidos vindos do frontend React (Vite) e da produção no Cloudflare Workers
+        config.setAllowedOrigins(Arrays.asList(
+                "http://localhost:5173",
+                "http://localhost:3000",
+                "https://prog-tech-frontend.wesleysemende.workers.dev"
+        ));
         // Permite cabeçalhos necessários, incluindo o token JWT de autenticação
         config.setAllowedHeaders(Arrays.asList("Origin", "Content-Type", "Accept", "Authorization"));
         // Métodos HTTP permitidos

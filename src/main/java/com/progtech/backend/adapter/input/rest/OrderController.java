@@ -1,12 +1,13 @@
 package com.progtech.backend.adapter.input.rest;
 
-import com.progtech.backend.core.port.output.DeliveryRepositoryPort;
-import com.progtech.backend.core.service.DeliveryService;
+import com.progtech.backend.core.domain.Delivery;
 import com.progtech.backend.core.domain.Order;
 import com.progtech.backend.core.domain.User;
 import com.progtech.backend.core.port.input.CreateOrderUseCase;
+import com.progtech.backend.core.port.output.DeliveryRepositoryPort;
 import com.progtech.backend.core.port.output.OrderRepositoryPort;
 import com.progtech.backend.core.port.output.UserRepositoryPort;
+import com.progtech.backend.core.service.DeliveryService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -75,7 +76,10 @@ public class OrderController {
                 .collect(Collectors.toList());
 
         List<OrderResponseDTO> response = orders.stream()
-                .map(OrderResponseDTO::fromDomain)
+                .map(o -> OrderResponseDTO.fromDomain(
+                        o,
+                        deliveryRepository.findByOrderId(o.getId()).orElse(null)
+                ))
                 .collect(Collectors.toList());
 
         return ResponseEntity.ok(response);
@@ -125,16 +129,22 @@ public class OrderController {
             Long id,
             Long customerId,
             String status,
+            String deliveryStatus,
             String deliveryAddress,
             long totalAmountCents,
             String currency,
             OffsetDateTime createdAt
     ) {
         public static OrderResponseDTO fromDomain(Order order) {
+            return fromDomain(order, null);
+        }
+
+        public static OrderResponseDTO fromDomain(Order order, Delivery delivery) {
             return new OrderResponseDTO(
                     order.getId(),
                     order.getCustomerId(),
                     order.getStatus(),
+                    delivery != null && delivery.getStatus() != null ? delivery.getStatus().name() : null,
                     order.getDeliveryAddress(),
                     order.getTotalAmountCents(),
                     order.getCurrency(),

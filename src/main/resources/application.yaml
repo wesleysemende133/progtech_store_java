@@ -14,6 +14,9 @@ spring:
 
 server:
   port: 8080
+  address: 0.0.0.0
+  max-http-request-header-size: 65536
+  forward-headers-strategy: framework
 
 app:
   platform:
