@@ -1,8 +1,8 @@
 spring:
   datasource:
-    url: jdbc:postgresql://localhost:5432/progtech_store
-    username: wesley
-    password: hercio.123
+    url: ${DATASOURCE_URL:jdbc:postgresql://localhost:5432/progtech_store}
+    username: ${DATASOURCE_USERNAME:wesley}
+    password: ${DATASOURCE_PASSWORD:hercio.123}
     driver-class-name: org.postgresql.Driver
   jpa:
     hibernate:
@@ -21,3 +21,19 @@ server:
 app:
   platform:
     fee-percent: 10.0
+  backend:
+    base-url: ${BACKEND_BASE_URL:http://localhost:8080}
+
+# Storage (imagens de produtos)
+storage:
+  provider: ${STORAGE_PROVIDER:b2}   # local | b2
+
+# Backblaze B2 (região us-east-005) — só usado se storage.provider=b2
+backblaze:
+  b2:
+    endpoint: ${B2_ENDPOINT:https://s3.us-east-005.backblazeb2.com}
+    region: ${B2_REGION:us-east-005}
+    key-id: ${B2_KEY_ID:}
+    application-key: ${B2_APPLICATION_KEY:}
+    bucket: ${B2_BUCKET:progtech}
+    public-url-prefix: ${B2_PUBLIC_URL:}

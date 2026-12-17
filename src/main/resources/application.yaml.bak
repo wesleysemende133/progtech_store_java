@@ -1,0 +1,36 @@
+spring:
+  datasource:
+    url: jdbc:postgresql://localhost:5432/progtech_store
+    username: wesley
+    password: hercio.123
+    driver-class-name: org.postgresql.Driver
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: true
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+
+server:
+  port: 8080
+  address: 0.0.0.0
+  max-http-request-header-size: 65536
+  forward-headers-strategy: framework
+
+app:
+  platform:
+    fee-percent: 10.0
+
+# Storage (imagens de produtos)
+storage:
+  provider: ${STORAGE_PROVIDER:local}   # local | r2
+
+# Cloudflare R2 (só usado se storage.provider=r2)
+cloudflare:
+  r2:
+    endpoint: ${R2_ENDPOINT:}
+    access-key: ${R2_ACCESS_KEY:}
+    secret-key: ${R2_SECRET_KEY:}
+    bucket: ${R2_BUCKET:progtech-products}
+    public-url-prefix: ${R2_PUBLIC_URL:}

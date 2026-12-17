@@ -97,12 +97,11 @@ public class DeliveryService implements UpdateDeliveryStatusUseCase {
 
         Delivery.Status newStatus = Delivery.Status.valueOf(command.newStatus());
 
-        // DISPATCHED → usa assignCourier(Long) quando courierId vier preenchido
         if (newStatus == Delivery.Status.DISPATCHED) {
             if (command.courierId() != null) {
                 delivery.assignCourier(command.courierId());
             } else {
-                delivery.assignCourier(); // compatibilidade
+                delivery.assignCourier();
             }
         } else {
             delivery.updateStatus(newStatus);
@@ -111,7 +110,7 @@ public class DeliveryService implements UpdateDeliveryStatusUseCase {
         deliveryRepository.save(delivery);
 
         if (newStatus == Delivery.Status.DELIVERED) {
-            // 1) Order → DELIVERED (ganhos ficam pendentes até confirmação do cliente)
+            // Modelo B: só marca Order como DELIVERED — NÃO credita o ledger
             Order order = orderRepository.findById(delivery.getOrderId())
                     .orElseThrow(() -> new RuntimeException(
                             "Encomenda não encontrada com ID: " + delivery.getOrderId()));
@@ -121,7 +120,8 @@ public class DeliveryService implements UpdateDeliveryStatusUseCase {
     }
 
     /**
-     * Liberta os ganhos pendentes no ledger apenas após confirmação de receção pelo cliente.
+     * Modelo B: liberta os ganhos no ledger apenas após confirmação de receção pelo cliente.
+     * Chamado por OrderController.confirmReceipt().
      */
     @Transactional
     public void settleEarningsOnCustomerConfirmation(Long deliveryId) {
@@ -143,9 +143,7 @@ public class DeliveryService implements UpdateDeliveryStatusUseCase {
     }
 
     /**
-     * Regista no ledger a taxa de entrega do estafeta (dupla entrada):
-     *   Débito  platform:cash                    +shippingFeeCents
-     *   Crédito courier:payable:{courierId}      -shippingFeeCents
+     * Regista no ledger a taxa de entrega do estafeta (dupla entrada).
      */
     private void creditCourierIfApplicable(Delivery delivery) {
         Long courierId = delivery.getCourierId();
@@ -182,19 +180,13 @@ public class DeliveryService implements UpdateDeliveryStatusUseCase {
     }
 
     /**
-     * Regista no ledger a venda de cada seller da encomenda (dupla entrada):
-     *   Débito  platform:cash                       +totalCents
-     *   Crédito seller:payable:{sellerId}           -totalCents
-     *
-     * O preço do produto é o que o cliente pagou. O seller recebe o valor total
-     * do(s) seu(s) item(s) (o modelo pode ser ajustado — ex.: retirar comissão).
+     * Regista no ledger a venda de cada seller da encomenda (dupla entrada).
      */
     private void creditSellers(Order order) {
         if (order.getItems() == null || order.getItems().isEmpty()) {
             return;
         }
 
-        // Agrupar por seller
         Map<Long, Long> sellerTotals = new HashMap<>();
         for (OrderItem item : order.getItems()) {
             if (item.getProductId() == null) continue;
@@ -207,7 +199,6 @@ public class DeliveryService implements UpdateDeliveryStatusUseCase {
             sellerTotals.merge(product.getSellerId(), itemTotal, Long::sum);
         }
 
-        // Creditar cada seller
         for (Map.Entry<Long, Long> entry : sellerTotals.entrySet()) {
             Long sellerId = entry.getKey();
             long totalCents = entry.getValue();

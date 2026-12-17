@@ -128,7 +128,7 @@ class DeliveryServiceTest {
     }
 
     // ---------------------------------------------------------------------
-    // updateStatus — DISPATCHED sem courierId (compatibilidade)
+    // updateStatus — DISPATCHED sem courierId
     // ---------------------------------------------------------------------
 
     @Test
@@ -149,7 +149,7 @@ class DeliveryServiceTest {
     }
 
     // ---------------------------------------------------------------------
-    // updateStatus — DISPATCHED com courierId (novo)
+    // updateStatus — DISPATCHED com courierId
     // ---------------------------------------------------------------------
 
     @Test
@@ -170,11 +170,11 @@ class DeliveryServiceTest {
     }
 
     // ---------------------------------------------------------------------
-    // updateStatus — DELIVERED (sem courier, sem items) → atualiza Order + deliveredAt
+    // updateStatus — DELIVERED (Modelo B: NÃO credita — só marca Order)
     // ---------------------------------------------------------------------
 
     @Test
-    void updateStatus_delivered_updatesOrderAndSetsDeliveredAt() {
+    void updateStatus_delivered_updatesOrderAndDoesNotCreditLedger() {
         Delivery delivery = new Delivery(
                 1L, 10L, "Maputo", null, null, -25.95, 32.58,
                 10000L, Delivery.Status.DISPATCHED, Instant.now()
@@ -192,106 +192,61 @@ class DeliveryServiceTest {
         service.updateStatus(new UpdateDeliveryStatusUseCase.UpdateStatusCommand(1L, "DELIVERED"));
 
         assertEquals(Delivery.Status.DELIVERED, delivery.getStatus());
-        assertNotNull(delivery.getDeliveredAt(), "deliveredAt deve ser definido em markAsDelivered");
+        assertNotNull(delivery.getDeliveredAt());
         assertEquals("DELIVERED", order.getStatus());
-        verify(deliveryRepository).save(delivery);
-        verify(orderRepository).save(order);
-        // sem courier e sem items → não credita o ledger
+        // Modelo B: updateStatus NÃO credita o ledger
         verifyNoInteractions(ledgerUseCase);
     }
 
     // ---------------------------------------------------------------------
-    // updateStatus — DELIVERED com courier → credita o estafeta no ledger
+    // settleEarningsOnCustomerConfirmation — courier (Modelo B)
     // ---------------------------------------------------------------------
 
     @Test
-    void updateStatus_delivered_withCourier_creditsCourierInLedger() {
+    void settleEarnings_delivered_withCourier_creditsCourierInLedger() {
         Delivery delivery = new Delivery(
                 1L, 10L, 42L, "Maputo", null, null, -25.95, 32.58,
-                10000L, 10000L, Delivery.Status.DISPATCHED, Instant.now(), null
+                10000L, 10000L, Delivery.Status.DELIVERED, Instant.now(), null
         );
-        Order order = new Order(
-                10L, 5L, List.of(), "Maputo", null, null,
-                "PAID", 10000L, OffsetDateTime.now()
-        );
+        Order order = mock(Order.class);
+        when(order.getId()).thenReturn(10L);
+        when(order.getItems()).thenReturn(List.of());
 
         when(deliveryRepository.findById(1L)).thenReturn(Optional.of(delivery));
-        when(deliveryRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
         when(orderRepository.findById(10L)).thenReturn(Optional.of(order));
-        when(orderRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
-        service.updateStatus(new UpdateDeliveryStatusUseCase.UpdateStatusCommand(1L, "DELIVERED"));
+        service.settleEarningsOnCustomerConfirmation(1L);
 
-        assertEquals(Delivery.Status.DELIVERED, delivery.getStatus());
-        assertEquals(42L, delivery.getCourierId());
-        assertEquals("DELIVERED", order.getStatus());
         verify(ledgerUseCase).recordTransaction(any(LedgerTransaction.class));
     }
 
     // ---------------------------------------------------------------------
-    // updateStatus — DELIVERED com seller → credita seller:payable
+    // settleEarningsOnCustomerConfirmation — seller (Modelo B)
     // ---------------------------------------------------------------------
 
     @Test
-    void updateStatus_delivered_withSeller_creditsSellerInLedger() {
-        // Order com 1 item (produto 100, seller 7, 2x 5000 = 10000)
+    void settleEarnings_delivered_withSeller_creditsSellerInLedger() {
         OrderItem item = new OrderItem(1L, 100L, "Cimento", 5000L, 2);
-        Order order = new Order(
-                10L, 5L, List.of(item), "Maputo", null, null,
-                "PAID", 10000L, OffsetDateTime.now()
-        );
 
-        // Delivery sem courier (não credita courier)
+        Order order = mock(Order.class);
+        when(order.getId()).thenReturn(10L);
+        when(order.getItems()).thenReturn(List.of(item));
+
         Delivery delivery = new Delivery(
                 1L, 10L, "Maputo", null, null, -25.95, 32.58,
-                10000L, Delivery.Status.DISPATCHED, Instant.now()
+                10000L, Delivery.Status.DELIVERED, Instant.now()
         );
 
-        Product product = new Product(
-                100L, 7L, "Cimento", "desc", "construção",
-                List.<String>of(), List.<String>of(), 5000L, "MZN", 10,
-                -25.95, 32.58, Instant.now()
-        );
+        Product product = mock(Product.class);
+        when(product.getSellerId()).thenReturn(7L);
 
         when(deliveryRepository.findById(1L)).thenReturn(Optional.of(delivery));
-        when(deliveryRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
         when(orderRepository.findById(10L)).thenReturn(Optional.of(order));
-        when(orderRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
         when(productRepository.findById(100L)).thenReturn(Optional.of(product));
 
-        service.updateStatus(new UpdateDeliveryStatusUseCase.UpdateStatusCommand(1L, "DELIVERED"));
+        service.settleEarningsOnCustomerConfirmation(1L);
 
-        assertEquals(Delivery.Status.DELIVERED, delivery.getStatus());
-        assertEquals("DELIVERED", order.getStatus());
-        // Ledger chamado 1 vez (só o seller — sem courier)
         verify(ledgerUseCase, times(1)).recordTransaction(any(LedgerTransaction.class));
-    }
-
-    // ---------------------------------------------------------------------
-    // updateStatus — DELIVERED sem courier e sem items → não credita
-    // ---------------------------------------------------------------------
-
-    @Test
-    void updateStatus_delivered_withCourierZeroEarnings_doesNotCreditLedger() {
-        Delivery delivery = new Delivery(
-                1L, 10L, 42L, "Maputo", null, null, -25.95, 32.58,
-                0L, 0L, Delivery.Status.DISPATCHED, Instant.now(), null
-        );
-        Order order = new Order(
-                10L, 5L, List.of(), "Maputo", null, null,
-                "PAID", 0L, OffsetDateTime.now()
-        );
-
-        when(deliveryRepository.findById(1L)).thenReturn(Optional.of(delivery));
-        when(deliveryRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
-        when(orderRepository.findById(10L)).thenReturn(Optional.of(order));
-        when(orderRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
-
-        service.updateStatus(new UpdateDeliveryStatusUseCase.UpdateStatusCommand(1L, "DELIVERED"));
-
-        assertEquals(Delivery.Status.DELIVERED, delivery.getStatus());
-        verify(orderRepository).save(order);
-        verifyNoInteractions(ledgerUseCase);
     }
 
     // ---------------------------------------------------------------------

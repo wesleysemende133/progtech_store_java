@@ -50,7 +50,7 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
 
                 // Público
-                .requestMatchers("/api/auth/**", "/api/payments/webhook/**", "/uploads/**").permitAll()
+                .requestMatchers("/api/auth/**", "/api/payments/webhook/**", "/uploads/**", "/api/images/**").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/products/**").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/products/*/reviews").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/delivery/hubs").permitAll()
