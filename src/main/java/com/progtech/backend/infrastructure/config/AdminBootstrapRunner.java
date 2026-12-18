@@ -1,5 +1,6 @@
 package com.progtech.backend.infrastructure.config;
 
+import java.time.Instant;
 import com.progtech.backend.core.domain.User;
 import com.progtech.backend.core.domain.enumeration.Role;
 import com.progtech.backend.core.port.input.AuthUserCase.AuthUserCaseCommand;
@@ -63,12 +64,15 @@ public class AdminBootstrapRunner implements CommandLineRunner {
                 }
 
                 AuthUserCaseCommand command = new AuthUserCaseCommand(
+                    null,
                     name,
                     normalizedEmail,
                     password,
                     phone,
                     Role.ROLE_ADMIN,
-                    address
+                    address,
+                    Instant.now(),
+                    null
                 );
 
                 User created = authService.createUser(command);
