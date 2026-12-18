@@ -46,38 +46,43 @@ public class AdminBootstrapRunner implements CommandLineRunner {
             return;
         }
 
-        String normalizedEmail = email.trim().toLowerCase();
+        String safePhone = (phone == null || phone.isBlank()) ? "000000000" : phone.trim();
+String safeAddress = (address == null || address.isBlank()) ? "Maputo" : address.trim();
 
-        authService.findUserByEmail(normalizedEmail).ifPresentOrElse(
-            existing -> {
-                if (existing.getRole() != Role.ROLE_ADMIN) {
-                    authService.updateRole(existing.getId(), Role.ROLE_ADMIN);
-                    log.info("Utilizador {} promovido a ROLE_ADMIN.", normalizedEmail);
-                } else {
-                    log.info("Utilizador {} já possui ROLE_ADMIN.", normalizedEmail);
-                }
-            },
-            () -> {
-                if (password == null || password.isBlank()) {
-                    log.warn("Bootstrap admin ignorado para {}: APP_BOOTSTRAP_ADMIN_PASSWORD não definido.", normalizedEmail);
-                    return;
-                }
+authService.findUserByEmail(normalizedEmail).ifPresentOrElse(
+    existing -> {
+        authService.updateProfile(existing.getId(), name, safePhone, safeAddress);
+        if (existing.getRole() != Role.ROLE_ADMIN) {
+            authService.updateRole(existing.getId(), Role.ROLE_ADMIN);
+            log.info("Utilizador {} promovido a ROLE_ADMIN.", normalizedEmail);
+        } else {
+            log.info("Utilizador {} já possui ROLE_ADMIN.", normalizedEmail);
+        }
+    },
+    () -> {
+        if (password == null || password.isBlank()) {
+            log.warn("Bootstrap admin ignorado para {}: APP_BOOTSTRAP_ADMIN_PASSWORD não definido.", normalizedEmail);
+            return;
+        }
 
-                AuthUserCaseCommand command = new AuthUserCaseCommand(
-                    null,
-                    name,
-                    normalizedEmail,
-                    password,
-                    phone,
-                    Role.ROLE_ADMIN,
-                    address,
-                    Instant.now(),
-                    null
-                );
-
-                User created = authService.createUser(command);
-                log.info("Admin criado com sucesso (id={}, email={}).", created.getId(), created.getEmail());
-            }
+        AuthUserCaseCommand command = new AuthUserCaseCommand(
+            null,
+            name,
+            normalizedEmail,
+            password,
+            safePhone,
+            Role.ROLE_ADMIN,
+            safeAddress,
+            Instant.now(),
+            null
         );
+
+        User created = authService.createUser(command);
+        if (created.getRole() != Role.ROLE_ADMIN && created.getId() != null) {
+            authService.updateRole(created.getId(), Role.ROLE_ADMIN);
+        }
+        log.info("Admin criado com sucesso (id={}, email={}).", created.getId(), created.getEmail());
+    }
+);
     }
 }
